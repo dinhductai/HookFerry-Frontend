@@ -1,0 +1,22 @@
+# Store text with LF and check it out with LF everywhere, regardless of core.autocrlf.
+* text=auto eol=lf
+
+# Windows scripts need CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Lockfile: generated, so show it as binary in diffs to keep reviews readable.
+pnpm-lock.yaml -diff
+
+# Binary files: never normalise or diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+*.docx binary

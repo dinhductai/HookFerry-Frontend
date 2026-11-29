@@ -2,14 +2,14 @@
 
 An open-source, self-hostable webhook gateway for reliable event delivery, monitoring, debugging, automatic retries, replay, and failure simulation.
 
-This repository holds the web UI: a Shell and Mini Apps, composed at runtime with Module Federation from S11. The services live in [HookFerry-Backend](https://github.com/dinhductai/HookFerry-Backend).
+This repository holds the web UI: a Shell and Mini Apps, composed at runtime with Module Federation. The services live in [HookFerry-Backend](https://github.com/dinhductai/HookFerry-Backend).
 
 ## Workspace
 
 | Path | Package | Purpose |
 | --- | --- | --- |
-| `apps/shell` | `@hookferry/shell` | Layout and navigation; will host the Mini Apps. Dev server <http://127.0.0.1:5173> |
-| `apps/operations` | `@hookferry/operations` | Events, deliveries and attempts. Dev server <http://127.0.0.1:5174> |
+| `apps/shell` | `@hookferry/shell` | Host: layout, navigation and the only router; loads Mini Apps at runtime from `/config/remotes.json`. Dev server <http://127.0.0.1:5173> |
+| `apps/operations` | `@hookferry/operations` | Mini App for events, deliveries and attempts; exposes `./App` in `remoteEntry.js`. Standalone dev server <http://127.0.0.1:5174/operations> |
 | `packages/ui` | `@hookferry/ui` | shadcn/ui components (Button, Table) and the Tailwind CSS theme |
 | `packages/api-client` | `@hookferry/api-client` | The only way to call the backend: same-origin `/api/` paths, a correlation ID per call, Problem Details errors |
 | `packages/config` | `@hookferry/config` | The shared strict TypeScript configuration |
@@ -25,8 +25,8 @@ Packages are consumed as TypeScript source by the apps' Vite builds, so they hav
 
 ```bash
 pnpm install --frozen-lockfile        # install exactly what pnpm-lock.yaml records
-pnpm --filter @hookferry/shell dev    # Shell on http://127.0.0.1:5173
-pnpm --filter @hookferry/operations dev
+pnpm --filter @hookferry/shell dev    # Shell on http://127.0.0.1:5173 (Mini Apps need the composed stack below)
+pnpm --filter @hookferry/operations dev    # Operations standalone, with hot reload
 
 pnpm format:check                     # Prettier (pnpm format fixes it)
 pnpm lint                             # ESLint; warnings fail too
@@ -36,6 +36,19 @@ pnpm build                            # production build of every app
 ```
 
 Development servers listen on `127.0.0.1` only.
+
+## Module Federation
+
+The Shell loads each Mini App at runtime: it reads `/config/remotes.json` (never cached), checks that the entry is a same-origin `/apps/<name>/…/remoteEntry.js` URL, and loads `<name>/App` with the Module Federation runtime that the Vite plugin initialised. React, React DOM and React Router are shared singletons provided by the Shell. A Mini App that fails to load shows a fallback with Retry, and the rest of the Shell keeps working.
+
+To run the composed apps from their production images, behind a spike edge on <http://127.0.0.1:8080> (Docker Desktop running):
+
+```bash
+docker compose -f spike/compose.yml up -d --build --wait
+docker compose -f spike/compose.yml down
+```
+
+`spike/` is temporary until the real edge arrives in S13. Each app's image (`apps/*/Dockerfile`) builds from the repository root and serves the app with nginx as a non-root user on port 8080. The S11 spike's results, evidence, limitations and reproduction steps are in [`docs/adr/0002-module-federation-spike.md`](docs/adr/0002-module-federation-spike.md).
 
 ## Dependencies
 

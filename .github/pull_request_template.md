@@ -13,8 +13,7 @@
 
 <!-- Commands you ran and their actual results. Say what you did not verify. -->
 
-- [ ] `pnpm -r typecheck && pnpm -r test && pnpm -r build`:
-- [ ] Lint and format checks (once enabled):
+- [ ] `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build`:
 - Manual checks (browser, Shell with remotes):
 
 ## Impact
@@ -35,4 +34,4 @@
 - [ ] Tests added or updated, including error and empty states
 - [ ] No secrets, generated files or local configuration committed
 - [ ] README or ADR updated where needed
-- [ ] Self-reviewed with the `code-review` skill
+- [ ] Self-reviewed with the `review-checklist` skill

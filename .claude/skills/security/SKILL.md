@@ -38,9 +38,11 @@ Follow the approved security baseline in the architecture doc. The browser is un
 
 ## Dependencies and containers
 
-- Use only approved packages, pinned through the pnpm catalog, with the lockfile committed. CI runs `pnpm install --frozen-lockfile`.
+- Use only approved packages, pinned exactly through the pnpm catalog (`catalogMode: strict`), with the lockfile committed. CI runs `pnpm install --frozen-lockfile`.
+- pnpm itself is pinned with its SHA-512 in `packageManager`, which Corepack and CI verify.
+- Pin GitHub Actions to full commit SHAs with the release in a comment (`uses: actions/checkout@<sha> # v7.0.1`), never to a tag or branch. Dependabot proposes updates weekly.
 - Before proposing a package, check its maintenance, licence and known vulnerabilities.
-- Images serve static files with Nginx as a non-root user. Security headers (Content-Security-Policy, `X-Content-Type-Options`, `frame-ancestors`) are set at the edge.
+- Images are pinned to a version tag and its verified multi-platform index digest (`nginx:1.30.8-alpine@sha256:…`), and serve static files with Nginx as a non-root user. Security headers (Content-Security-Policy, `X-Content-Type-Options`, `frame-ancestors`) are set at the edge.
 
 ## Checklist
 

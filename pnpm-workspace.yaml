@@ -14,6 +14,11 @@ catalog:
   # Runtime
   react: 19.3.1
   react-dom: 19.3.1
+  react-router: 8.5.3
+
+  # Module Federation (the runtime is the exact version the Vite plugin uses)
+  "@module-federation/vite": 1.25.1
+  "@module-federation/runtime": 2.9.4
 
   # UI (shadcn/ui components and their helpers)
   "@radix-ui/react-slot": 1.5.0

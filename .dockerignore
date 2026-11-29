@@ -1,0 +1,23 @@
+# Keep the image build context to what the builds need.
+**/node_modules
+**/dist
+**/coverage
+**/.vite
+.git
+.github
+.claude
+docs
+spike
+**/*.md
+
+# Never send local secrets to the Docker daemon: environment files, registry and machine credentials, keys.
+**/.env
+**/.env.*
+**/.npmrc
+**/.netrc
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/id_rsa*
+**/id_ed25519*

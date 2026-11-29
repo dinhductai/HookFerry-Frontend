@@ -1,0 +1,11 @@
+# Keep the image build context to what the builds need.
+**/node_modules
+**/dist
+**/coverage
+**/.vite
+.git
+.github
+.claude
+docs
+spike
+**/*.md

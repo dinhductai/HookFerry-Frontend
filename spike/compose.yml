@@ -1,0 +1,37 @@
+# S11 Module Federation spike only. A throwaway edge puts the Shell and Operations on one origin,
+# http://127.0.0.1:8080, as the real Nginx edge will in S13. Commands and evidence: docs/adr/0002-module-federation-spike.md
+#
+#   docker compose -f spike/compose.yml up -d --build --wait
+#   docker compose -f spike/compose.yml down
+name: hookferry-spike
+
+services:
+  edge:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    user: "101:101" # nginx, not root
+    volumes:
+      - ./edge.nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  shell:
+    image: hookferry-shell:spike
+    build:
+      context: ..
+      dockerfile: apps/shell/Dockerfile
+    volumes:
+      # The runtime manifest from this folder replaces the one in the image, so it can be changed while the
+      # Shell runs, without rebuilding it.
+      - ./config:/usr/share/nginx/html/config:ro
+
+  operations:
+    image: hookferry-operations:spike
+    build:
+      context: ..
+      dockerfile: apps/operations/Dockerfile
+
+  # A second, independently deployed Operations build at /apps/operations/canary/. Started only on request:
+  #   docker compose -f spike/compose.yml --profile canary up -d operations-canary
+  operations-canary:
+    image: hookferry-operations:canary
+    profiles: [canary]

@@ -1,110 +1,66 @@
-# Quality tooling (proposed, not active yet)
+# Quality tooling
 
-Proposed on 28 Nov 2026, to be activated in S10 once the owner approves. Versions were checked on npm and GitHub on 28 Nov 2026. Nothing below is installed yet.
+Proposed on 28 Nov 2026 and approved for S10 on 29 Nov 2026. Versions were checked on npm and GitHub on 29 Nov 2026 and are pinned exactly in the `catalog` of `pnpm-workspace.yaml`.
 
-## Linting and formatting
+| Tool | Status |
+| --- | --- |
+| Prettier (format check) | Active since S10 |
+| ESLint 10 with typescript-eslint, React Hooks and React Refresh | Active since S10 |
+| Vitest with Testing Library, jest-dom and jsdom | Active since S10 |
+| GitHub Actions build | Active since S10; first run on the S10 pull request |
+| Dependabot for GitHub Actions | Active since S10 |
+| `eslint-plugin-jsx-a11y` | Skipped until it officially supports ESLint 10; no dependency overrides |
 
-| Package | Version | Purpose |
-| --- | --- | --- |
-| `eslint` | 10.16.0 | Linting with flat config (ESLint 9 reached end of life in Aug 2026) |
-| `@eslint/js` | 10.0.1 | Recommended JavaScript rules |
-| `typescript-eslint` | 8.74.0 | Type-aware TypeScript rules; supports TypeScript up to 6.0 |
-| `eslint-plugin-react-hooks` | 7.1.1 | Rules of hooks and effect dependencies |
-| `eslint-plugin-react-refresh` | 0.5.8 | Keeps Vite fast refresh working |
-| `eslint-config-prettier` | 10.1.9 | Disables rules that conflict with Prettier |
-| `globals` | 17.14.0 | Browser globals |
-| `prettier` | 3.10.1 | Formatting |
+## Commands
 
-Open question: `eslint-plugin-jsx-a11y` (6.10.2) declares support only up to ESLint 9. The options are:
+| Command | Does |
+| --- | --- |
+| `pnpm format:check` / `pnpm format` | Check / apply Prettier formatting (`printWidth` 100) |
+| `pnpm lint` | ESLint over the whole workspace; any warning fails it (`--max-warnings=0`) |
+| `pnpm typecheck` | `tsc --noEmit` in every app and package |
+| `pnpm test` | Vitest in every app and package |
+| `pnpm build` | Vite production build of every app |
 
-- **(a)** Run ESLint 10 without it, and check accessibility through code review and component tests.
-- **(b)** Add it with a pnpm peer override, verified in S10.
+## Formatting: Prettier
 
-`eslint.config.js` at the workspace root (verified when installed in S10):
+- `.prettierrc.json` sets only `printWidth: 100`; everything else is Prettier's default.
+- `.prettierignore` skips build output, the lockfile and Markdown. Markdown is shared word for word with HookFerry-Backend, which has no Prettier, so it is reviewed by hand.
 
-```js
-import js from "@eslint/js";
-import { defineConfig } from "eslint/config";
-import tseslint from "typescript-eslint";
-import reactHooks from "eslint-plugin-react-hooks";
-import reactRefresh from "eslint-plugin-react-refresh";
-import prettier from "eslint-config-prettier";
-import globals from "globals";
+## Linting: ESLint 10
 
-export default defineConfig(
-  { ignores: ["**/dist/**", "**/coverage/**"] },
-  js.configs.recommended,
-  tseslint.configs.strictTypeChecked,
-  {
-    languageOptions: {
-      globals: globals.browser,
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
-    },
-    plugins: { "react-hooks": reactHooks, "react-refresh": reactRefresh },
-    rules: {
-      "react-hooks/rules-of-hooks": "error",
-      "react-hooks/exhaustive-deps": "warn",
-      "react-refresh/only-export-components": "warn",
-      "@typescript-eslint/no-explicit-any": "error",
-    },
-  },
-  {
-    files: ["apps/**"],
-    rules: {
-      "no-restricted-imports": ["error", {
-        patterns: [{ group: ["**/apps/*/**", "@hookferry/shell", "@hookferry/operations", "@hookferry/management", "@hookferry/testing"],
-                     message: "Apps must not import other apps; share code through packages/*." }],
-      }],
-    },
-  },
-  prettier,
-);
-```
+`eslint.config.js` at the workspace root:
 
-`.prettierrc.json`: `{ "printWidth": 100 }`, with defaults otherwise. `.prettierignore`: `dist`, `coverage`, `pnpm-lock.yaml`.
+- `@eslint/js` recommended rules and typescript-eslint's `strictTypeChecked` rules, with type information from each package's `tsconfig.json` (`projectService`).
+- `react-hooks/rules-of-hooks` (error) and `react-hooks/exhaustive-deps` (warning, which still fails the lint).
+- `react-refresh/only-export-components`, allowing `buttonVariants` next to `Button` as shadcn/ui expects.
+- `@typescript-eslint/no-explicit-any` as an error.
+- `no-restricted-imports` in `apps/**`: an app may not import another app; shared code goes through `packages/*`.
+- `eslint-config-prettier` last, so formatting is left to Prettier.
+- Plain JavaScript files (only `eslint.config.js`) are linted without type information.
 
-Root scripts: `lint` (`eslint .`), `format` (`prettier --write .`), `format:check` (`prettier --check .`), `typecheck` (`pnpm -r typecheck`).
+Accessibility is not linted while `eslint-plugin-jsx-a11y` lacks ESLint 10 support. Component tests query by role and accessible name instead, which fails when a control has no accessible name.
 
-## Component testing, pending approval
+## Tests: Vitest
 
-| Package | Version | Purpose |
-| --- | --- | --- |
-| `@testing-library/react` | 16.3.3 | Render components and query them by role and label |
-| `@testing-library/jest-dom` | 8.0.0 | DOM assertions; supports Vitest 5 |
-| `jsdom` | 31.0.1 | DOM environment for Vitest; needs Node 22.22.2 or later |
+- Packages and apps run `vitest run`. Component tests use jsdom, Testing Library and jest-dom matchers (set up in each `vitest.setup.ts`); `api-client` runs in Node.
+- jsdom 31 needs Node 22.22.2 or later on the 22 line, which `engines` in `package.json` enforces together with `engineStrict: true`.
 
 ## Basic CI: GitHub Actions
 
-`.github/workflows/ci.yml`, added in S10 and first run after the owner approves a push:
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`, on Node 24.22.3:
+
+`pnpm install --frozen-lockfile`, then `format:check`, `lint`, `typecheck`, `test` and `build`.
+
+- pnpm's version and SHA-512 come from `packageManager` in `package.json`.
+- The job has read-only repository permissions, does not keep the checkout token, and stops after 15 minutes. A newer run on the same branch cancels the older one.
+- Actions are pinned to full commit SHAs, with the release in a comment:
 
 ```yaml
-name: CI
-on:
-  push:
-    branches: [main]
-  pull_request:
-permissions:
-  contents: read
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-jobs:
-  build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6      # reads the version from packageManager
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm format:check
-      - run: pnpm lint
-      - run: pnpm -r typecheck
-      - run: pnpm -r test
-      - run: pnpm -r build
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+- uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+- uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
 ```
 
-Actions are pinned to major tags for now. Pinning to commit SHAs and enabling Dependabot are proposed for M4.
+## Dependabot
+
+`.github/dependabot.yml` checks the GitHub Actions weekly and opens one grouped pull request (`ci:` commits) that updates each SHA and its version comment. npm dependencies are not covered; they change only through reviewed catalog updates.

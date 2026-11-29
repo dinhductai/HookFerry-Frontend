@@ -1,0 +1,48 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Refuse to install a package whose "engines" excludes the running Node version
+# (Node 22 locally, Node 24 in CI and images).
+engineStrict: true
+
+# Every third-party version is pinned exactly, once, in this catalog. package.json files
+# refer to it with "catalog:", and pnpm rejects versions that are not in it.
+catalogMode: strict
+
+catalog:
+  # Runtime
+  react: 19.3.1
+  react-dom: 19.3.1
+
+  # UI (shadcn/ui components and their helpers)
+  "@radix-ui/react-slot": 1.5.0
+  class-variance-authority: 0.7.1
+  clsx: 2.1.1
+  tailwind-merge: 3.7.1
+  tailwindcss: 4.3.5
+  "@tailwindcss/vite": 4.3.5
+
+  # Build
+  typescript: 5.9.3
+  vite: 8.4.0
+  "@vitejs/plugin-react": 6.3.0
+  "@types/react": 19.3.3
+  "@types/react-dom": 19.3.0
+
+  # Tests
+  vitest: 5.1.2
+  jsdom: 31.0.1
+  "@testing-library/react": 16.3.3
+  "@testing-library/dom": 10.4.2
+  "@testing-library/jest-dom": 8.0.0
+
+  # Lint and format
+  eslint: 10.16.0
+  "@eslint/js": 10.0.1
+  typescript-eslint: 8.74.0
+  eslint-plugin-react-hooks: 7.1.1
+  eslint-plugin-react-refresh: 0.5.8
+  eslint-config-prettier: 10.1.9
+  globals: 17.14.0
+  prettier: 3.10.1

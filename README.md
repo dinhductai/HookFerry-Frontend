@@ -44,11 +44,11 @@ The Shell loads each Mini App at runtime: it reads `/config/remotes.json` (never
 To run the composed apps from their production images, behind a spike edge on <http://127.0.0.1:8080> (Docker Desktop running):
 
 ```bash
-docker compose -f spike/compose.yml up -d --build --wait
+docker compose -f spike/compose.yml up -d --build --force-recreate --wait   # returns once every health check passes
 docker compose -f spike/compose.yml down
 ```
 
-`spike/` is temporary until the real edge arrives in S13. Each app's image (`apps/*/Dockerfile`) builds from the repository root and serves the app with nginx as a non-root user on port 8080. The S11 spike's results, evidence, limitations and reproduction steps are in [`docs/adr/0002-module-federation-spike.md`](docs/adr/0002-module-federation-spike.md).
+`spike/` is temporary until the real edge arrives in S13. Each app's image (`apps/*/Dockerfile`) builds from the repository root, without local secret files such as `.env` (see `.dockerignore`), and serves the app with nginx as a non-root user on port 8080. Hashed assets are cached as immutable only when they were served; `remotes.json` and `remoteEntry.js` are never cached. The S11 spike's results, evidence, limitations and reproduction steps are in [`docs/adr/0002-module-federation-spike.md`](docs/adr/0002-module-federation-spike.md).
 
 ## Dependencies
 

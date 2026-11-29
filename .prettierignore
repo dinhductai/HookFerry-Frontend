@@ -1,0 +1,7 @@
+dist
+coverage
+pnpm-lock.yaml
+
+# Markdown is shared word for word with HookFerry-Backend, which has no Prettier,
+# so it is reviewed by hand instead of being reformatted here.
+*.md

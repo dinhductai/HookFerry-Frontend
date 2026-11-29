@@ -1,0 +1,19 @@
+{
+  "name": "@hookferry/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The only way apps call the backend: same-origin /api paths, a correlation ID per call, Problem Details errors.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@hookferry/config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

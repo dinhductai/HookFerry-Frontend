@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CORRELATION_HEADER, getJson } from "./index";
+
+const ORIGIN = "http://127.0.0.1:5173";
 
 function stubFetch(response: Response | Error) {
   const fetchMock = vi.fn<typeof fetch>(() =>
@@ -7,6 +9,10 @@ function stubFetch(response: Response | Error) {
   );
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
+}
+
+function sentUrl(fetchMock: ReturnType<typeof stubFetch>): unknown {
+  return fetchMock.mock.calls[0]?.[0];
 }
 
 function sentInit(fetchMock: ReturnType<typeof stubFetch>): RequestInit {
@@ -17,33 +23,206 @@ function sentInit(fetchMock: ReturnType<typeof stubFetch>): RequestInit {
   return init;
 }
 
-function sentHeaders(fetchMock: ReturnType<typeof stubFetch>): Record<string, string> {
-  return sentInit(fetchMock).headers as Record<string, string>;
+function sentId(fetchMock: ReturnType<typeof stubFetch>): string | undefined {
+  return (sentInit(fetchMock).headers as Record<string, string>)[CORRELATION_HEADER];
 }
+
+function jsonResponse(body: string, init: ResponseInit = {}): Response {
+  return new Response(body, {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+    ...init,
+  });
+}
+
+beforeEach(() => {
+  // The page's origin; getJson resolves every path against it.
+  vi.stubGlobal("location", new URL(`${ORIGIN}/operations`));
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("getJson", () => {
-  it("returns the body and sends a same-origin request with a correlation ID", async () => {
+describe("getJson: successful responses", () => {
+  it("returns the body and sends a same-origin request that does not follow redirects", async () => {
     const fetchMock = stubFetch(Response.json({ items: [] }));
 
     const result = await getJson<{ items: unknown[] }>("/api/delivery/events");
 
     expect(result).toEqual({ ok: true, data: { items: [] } });
-    expect(sentInit(fetchMock).credentials).toBe("same-origin");
-    expect(sentHeaders(fetchMock)[CORRELATION_HEADER]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(sentUrl(fetchMock)).toBe("/api/delivery/events");
+    expect(sentInit(fetchMock)).toMatchObject({ credentials: "same-origin", redirect: "manual" });
+    expect(sentId(fetchMock)).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it.each([
+    ["/api/delivery/./events/../events?limit=5", "/api/delivery/events?limit=5"],
+    [`${ORIGIN}/api/delivery/events`, "/api/delivery/events"],
+    ["/api/delivery/events#top", "/api/delivery/events"],
+  ])("normalises %s to %s before calling", async (path, expected) => {
+    const fetchMock = stubFetch(Response.json({}));
+
+    await getJson(path);
+
+    expect(sentUrl(fetchMock)).toBe(expected);
+  });
+
+  it("accepts a JSON media type with parameters or a +json suffix", async () => {
+    stubFetch(
+      jsonResponse('{"a":1}', {
+        headers: { "Content-Type": "application/vnd.hookferry+json; charset=utf-8" },
+      }),
+    );
+
+    await expect(getJson("/api/x")).resolves.toEqual({ ok: true, data: { a: 1 } });
+  });
+});
+
+describe("getJson: path boundary", () => {
+  it.each([
+    "https://example.com/api/events",
+    "//example.com/api/events",
+    "javascript:alert(1)",
+    "/internal/config",
+    "/api",
+    "/apiary/events",
+    "/api/../internal/config",
+    "/api/%2e%2e/internal/config",
+    "/api/%2E%2E/%2e%2e/actuator",
+    "/api\\..\\internal\\config",
+    "/api/%2F..%2Finternal",
+    "/api/a%5C..%5Cinternal",
+  ])("refuses %s, which is not a same-origin /api/ path once normalised", async (path) => {
+    const fetchMock = stubFetch(Response.json({}));
+
+    await expect(getJson(path)).rejects.toThrow("same-origin /api/ paths");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("getJson: invalid and empty 2xx responses", () => {
+  it.each([
+    ["an empty body", jsonResponse(""), "The response body is empty"],
+    ["a whitespace-only body", jsonResponse("  \n"), "The response body is empty"],
+    ["204 No Content", new Response(null, { status: 204 }), "The response body is empty"],
+    ["invalid JSON", jsonResponse("{not json"), "The response body is not valid JSON"],
+    ["truncated JSON", jsonResponse('{"items": ['), "The response body is not valid JSON"],
+    [
+      "an HTML page",
+      new Response("<!doctype html><title>HookFerry</title>", {
+        headers: { "Content-Type": "text/html" },
+      }),
+      "Expected a JSON response but received text/html",
+    ],
+    [
+      "JSON without a content type",
+      new Response(new Blob(['{"a":1}'])),
+      "Expected a JSON response but received no content type",
+    ],
+  ])("returns an invalid-response error for %s", async (_case, response, message) => {
+    const fetchMock = stubFetch(response);
+
+    const result = await getJson("/api/delivery/events");
+
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        kind: "invalid-response",
+        status: response.status,
+        message,
+        correlationId: sentId(fetchMock),
+      },
+    });
+  });
+
+  it("uses the server's correlation ID from the response header", async () => {
+    stubFetch(
+      jsonResponse("{oops", {
+        headers: { "Content-Type": "application/json", [CORRELATION_HEADER]: "srv-7" },
+      }),
+    );
+
+    const result = await getJson("/api/delivery/events");
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: "invalid-response", correlationId: "srv-7" },
+    });
+  });
+
+  it("returns a network error when the body cannot be read", async () => {
+    const failingBody = new ReadableStream({
+      start(controller) {
+        controller.error(new Error("connection reset"));
+      },
+    });
+    const fetchMock = stubFetch(
+      new Response(failingBody, { headers: { "Content-Type": "application/json" } }),
+    );
+
+    const result = await getJson("/api/delivery/events");
+
+    expect(result).toEqual({
+      ok: false,
+      error: { kind: "network", message: "connection reset", correlationId: sentId(fetchMock) },
+    });
+  });
+});
+
+describe("getJson: redirects", () => {
+  it.each([301, 302, 303, 307, 308])(
+    "returns a redirect error for a %i response and does not follow it",
+    async (status) => {
+      const fetchMock = stubFetch(
+        new Response(null, { status, headers: { Location: "https://example.com/steal" } }),
+      );
+
+      const result = await getJson("/api/delivery/events");
+
+      expect(result).toEqual({
+        ok: false,
+        error: { kind: "redirect", status, correlationId: sentId(fetchMock) },
+      });
+      expect(fetchMock).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("reports 304 Not Modified as an http error, not a redirect", async () => {
+    const fetchMock = stubFetch(new Response(null, { status: 304 }));
+
+    const result = await getJson("/api/delivery/events");
+
+    expect(result).toEqual({
+      ok: false,
+      error: { kind: "http", status: 304, problem: undefined, correlationId: sentId(fetchMock) },
+    });
+  });
+
+  it("returns a redirect error for a browser's opaque redirect response", async () => {
+    const opaqueRedirect = {
+      type: "opaqueredirect",
+      status: 0,
+      ok: false,
+      headers: new Headers(),
+    } as unknown as Response;
+    const fetchMock = stubFetch(opaqueRedirect);
+
+    const result = await getJson("/api/delivery/events");
+
+    expect(result).toEqual({
+      ok: false,
+      error: { kind: "redirect", status: 0, correlationId: sentId(fetchMock) },
+    });
+  });
+});
+
+describe("getJson: error responses", () => {
   it("returns the Problem Details and their correlation ID on a 500", async () => {
     stubFetch(
       new Response(
         JSON.stringify({ title: "Internal error", status: 500, correlationId: "c-123" }),
-        {
-          status: 500,
-          headers: { "Content-Type": "application/problem+json" },
-        },
+        { status: 500, headers: { "Content-Type": "application/problem+json" } },
       ),
     );
 
@@ -67,12 +246,39 @@ describe("getJson", () => {
 
     expect(result).toEqual({
       ok: false,
-      error: {
-        kind: "http",
-        status: 401,
-        problem: undefined,
-        correlationId: sentHeaders(fetchMock)[CORRELATION_HEADER],
-      },
+      error: { kind: "http", status: 401, problem: undefined, correlationId: sentId(fetchMock) },
+    });
+  });
+
+  it("ignores a Problem Details body that is not valid JSON", async () => {
+    const fetchMock = stubFetch(
+      new Response("{broken", {
+        status: 503,
+        headers: { "Content-Type": "application/problem+json" },
+      }),
+    );
+
+    const result = await getJson("/api/delivery/events");
+
+    expect(result).toEqual({
+      ok: false,
+      error: { kind: "http", status: 503, problem: undefined, correlationId: sentId(fetchMock) },
+    });
+  });
+
+  it("falls back to the sent correlation ID when the Problem Details one is not a string", async () => {
+    const fetchMock = stubFetch(
+      new Response(JSON.stringify({ title: "Bad", correlationId: 42 }), {
+        status: 400,
+        headers: { "Content-Type": "application/problem+json" },
+      }),
+    );
+
+    const result = await getJson("/api/delivery/events");
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: "http", status: 400, correlationId: sentId(fetchMock) },
     });
   });
 
@@ -83,21 +289,7 @@ describe("getJson", () => {
 
     expect(result).toEqual({
       ok: false,
-      error: {
-        kind: "network",
-        message: "Failed to fetch",
-        correlationId: sentHeaders(fetchMock)[CORRELATION_HEADER],
-      },
+      error: { kind: "network", message: "Failed to fetch", correlationId: sentId(fetchMock) },
     });
   });
-
-  it.each(["https://example.com/api/events", "//example.com/api/events", "/internal/config"])(
-    "refuses %s, which is not a same-origin /api/ path",
-    async (path) => {
-      const fetchMock = stubFetch(Response.json({}));
-
-      await expect(getJson(path)).rejects.toThrow("same-origin /api/ paths");
-      expect(fetchMock).not.toHaveBeenCalled();
-    },
-  );
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -71,6 +71,25 @@ describe("Shell App", () => {
     expect(await screen.findByText(/^Operations v1 at \/operations/)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(loadMiniAppMock).toHaveBeenNthCalledWith(2, "operations", 1);
+  });
+
+  it("has a skip link to its one main landmark and marks the current section in the navigation", async () => {
+    loadMiniAppMock.mockResolvedValue(FakeOperations as ComponentType<MiniAppProps>);
+
+    renderAt("/operations/events/7");
+
+    expect(screen.getByRole("link", { name: "Skip to main content" })).toHaveAttribute(
+      "href",
+      "#main",
+    );
+    expect(screen.getAllByRole("main")).toHaveLength(1);
+    expect(screen.getByRole("main")).toHaveAttribute("id", "main");
+    expect(
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+        name: "Operations",
+      }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByText(/^Operations v1/)).toBeInTheDocument();
   });
 
   it("shows a not-found page for an unknown path", () => {

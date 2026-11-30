@@ -138,14 +138,17 @@ describe("listEvents", () => {
     expect(result).toEqual({ ok: true, data: { events: [summary()] } });
   });
 
-  it("passes the limit and the abort signal through", async () => {
+  it("passes the limit through, and the caller's abort signal aborts the request", async () => {
     const fetchMock = stubJson({ events: [] });
     const controller = new AbortController();
 
     await listEvents({ limit: 10, signal: controller.signal });
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/delivery/events?limit=10");
-    expect(fetchMock.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
+    const sent = fetchMock.mock.calls[0]?.[1]?.signal;
+    expect(sent?.aborted).toBe(false);
+    controller.abort();
+    expect(sent?.aborted).toBe(true);
   });
 
   it.each([0, 201, 1.5, Number.NaN])("refuses limit %s before calling", (limit) => {

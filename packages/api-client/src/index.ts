@@ -53,6 +53,13 @@ const API_PREFIX = "/api/";
 /** The backend's correlation ID format: 1 to 64 letters, digits, `-` or `_`. */
 const CORRELATION_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
+/**
+ * How long a call may take, reading the response body included, before it ends as a network error. A server that
+ * accepts a request and never answers (Delivery has no statement timeout yet, TD-23) must not leave a screen waiting
+ * forever while it looks up to date.
+ */
+export const REQUEST_TIMEOUT_MILLIS = 10_000;
+
 /** Statuses that carry a Location to follow; other 3xx (300, 304) are reported as http errors. */
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
@@ -64,11 +71,12 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
  * error. Redirects are never followed, so a response cannot lead the request outside that boundary.
  *
  * With `validate`, a 2xx body that does not match the API contract becomes an `invalid-response` error naming the
- * field that failed. Without it, `T` is only the caller's expectation.
+ * field that failed. Without it, `T` is only the caller's expectation. A call that takes longer than `timeoutMillis`
+ * (10 s by default) is aborted and returned as a network error; the caller's `signal` aborts it too.
  */
 export async function getJson<T>(
   path: string,
-  options: { signal?: AbortSignal; validate?: Validator<T> } = {},
+  options: { signal?: AbortSignal; validate?: Validator<T>; timeoutMillis?: number } = {},
 ): Promise<ApiResult<T>> {
   const apiPath = toSameOriginApiPath(path);
   const sentId = crypto.randomUUID();
@@ -80,7 +88,7 @@ export async function getJson<T>(
       credentials: "same-origin",
       redirect: "manual",
       headers: { Accept: "application/json", [CORRELATION_HEADER]: sentId },
-      ...(options.signal ? { signal: options.signal } : {}),
+      signal: withTimeout(options.signal, options.timeoutMillis ?? REQUEST_TIMEOUT_MILLIS),
     });
   } catch (cause) {
     return {
@@ -238,7 +246,16 @@ function isJsonMediaType(contentType: string | null): boolean {
   return mediaType === "application/json" || mediaType.endsWith("+json");
 }
 
+/** The caller's signal, if any, combined with a timeout: whichever fires first aborts the call. */
+function withTimeout(signal: AbortSignal | undefined, timeoutMillis: number): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMillis);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
 function messageOf(cause: unknown): string {
+  if (cause instanceof DOMException && cause.name === "TimeoutError") {
+    return "The request timed out";
+  }
   return cause instanceof Error ? cause.message : "Network request failed";
 }
 

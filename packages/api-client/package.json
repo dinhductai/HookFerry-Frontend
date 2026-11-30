@@ -9,10 +9,15 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "generate:types": "node scripts/openapi-types.js",
+    "check:types": "node scripts/openapi-types.js --check",
+    "compare:openapi": "node scripts/openapi-snapshot.js compare",
+    "update:openapi": "node scripts/openapi-snapshot.js update"
   },
   "devDependencies": {
     "@hookferry/config": "workspace:*",
+    "openapi-typescript": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

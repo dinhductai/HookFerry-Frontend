@@ -52,7 +52,7 @@ class MiniAppBoundary extends Component<BoundaryProps, { failed: boolean }> {
       return this.props.children;
     }
     return (
-      <section role="alert" className="mx-auto flex max-w-5xl flex-col items-start gap-3 p-8">
+      <section role="alert" className="flex flex-col items-start gap-3">
         <h1 className="text-xl font-semibold">{this.props.label} is unavailable</h1>
         <p className="text-muted-foreground">
           It could not be loaded. The rest of HookFerry still works.

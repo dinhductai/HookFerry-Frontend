@@ -1,8 +1,11 @@
 /*
- * Theme for every app: shadcn/ui's neutral colour tokens (light and dark) as Tailwind CSS theme variables.
- * An app imports Tailwind first, then this file:
+ * Theme for every app, light and dark, as Tailwind CSS theme variables (shadcn/ui token names plus HookFerry's status
+ * tones). An app imports Tailwind first, then this file:
  *   @import "tailwindcss";
  *   @import "@hookferry/ui/styles.css";
+ *
+ * The Shell decides the theme: it puts the class "dark" on <html> (see theme.ts). Every text colour below has at least
+ * 5.4:1 contrast on the surfaces it is used on, in both themes, and the focus ring at least 3:1 (S12 design review).
  */
 
 /* Generate the classes used by the components in this package. */
@@ -11,46 +14,82 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  color-scheme: light;
+  --radius: 0.5rem;
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #0f172a;
+  --primary-foreground: #f8fafc;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #526077;
+  --accent: #f1f5f9;
+  --accent-foreground: #0f172a;
+  --destructive: #b91c1c;
+  --border: #e2e8f0;
+  --input: #cbd5e1;
+  --ring: #2563eb;
+  --subtle: #f8fafc;
+
+  /* Status tones: text and icon colour, and the tint behind a badge. */
+  --success: #166534;
+  --success-tint: rgb(22 163 74 / 0.1);
+  --danger: #b91c1c;
+  --danger-tint: rgb(220 38 38 / 0.08);
+  --warning: #92400e;
+  --warning-tint: rgb(217 119 6 / 0.12);
+  --info: #1d4ed8;
+  --info-tint: rgb(37 99 235 / 0.08);
+  --neutral: #475569;
+  --neutral-tint: rgb(100 116 139 / 0.1);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  color-scheme: dark;
+  --background: #0b1120;
+  --foreground: #f1f5f9;
+  --card: #0f172a;
+  --card-foreground: #f1f5f9;
+  --popover: #0f172a;
+  --popover-foreground: #f1f5f9;
+  --primary: #e2e8f0;
+  --primary-foreground: #0f172a;
+  --secondary: #1b2336;
+  --secondary-foreground: #f1f5f9;
+  --muted: #1b2336;
+  --muted-foreground: #94a3b8;
+  --accent: #1b2336;
+  --accent-foreground: #f1f5f9;
+  --destructive: #f87171;
+  --border: #263244;
+  --input: #334155;
+  --ring: #60a5fa;
+  --subtle: #131c2e;
+
+  --success: #4ade80;
+  --success-tint: rgb(34 197 94 / 0.14);
+  --danger: #f87171;
+  --danger-tint: rgb(239 68 68 / 0.14);
+  --warning: #fbbf24;
+  --warning-tint: rgb(245 158 11 / 0.14);
+  --info: #60a5fa;
+  --info-tint: rgb(59 130 246 / 0.16);
+  --neutral: #a5b1c2;
+  --neutral-tint: rgb(148 163 184 / 0.14);
+}
+
+/* System fonts only: no web font is downloaded (no third-party request, works offline, fits a strict CSP). */
+@theme {
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "Liberation Mono",
+    monospace;
 }
 
 @theme inline {
@@ -76,6 +115,17 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-subtle: var(--subtle);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --color-warning: var(--warning);
+  --color-warning-tint: var(--warning-tint);
+  --color-info: var(--info);
+  --color-info-tint: var(--info-tint);
+  --color-neutral: var(--neutral);
+  --color-neutral-tint: var(--neutral-tint);
 }
 
 @layer base {
@@ -83,6 +133,34 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  /* Tailwind CSS 4 gives buttons the default cursor; HookFerry shows that they are clickable. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary {
+    cursor: pointer;
+  }
+}
+
+/* Skeletons fade in after 150 ms, so a near-instant load never flashes, then pulse; never under reduced motion. */
+@keyframes hookferry-skeleton-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hookferry-skeleton-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+.hookferry-skeleton {
+  animation:
+    hookferry-skeleton-appear 0.2s 0.15s both,
+    hookferry-skeleton-pulse 1.6s 0.35s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hookferry-skeleton {
+    animation: none;
   }
 }

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Mini App for webhook events, deliveries and attempts (runs standalone until S11 adds Module Federation).",
+  "description": "Mini App for webhook events, their delivery runs and attempts (event list and detail since S12).",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -12,7 +12,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@hookferry/api-client": "workspace:*",
     "@hookferry/ui": "workspace:*",
+    "@tanstack/react-query": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-router": "catalog:"

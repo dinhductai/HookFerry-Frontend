@@ -1,0 +1,66 @@
+import { describe, expectTypeOf, it } from "vitest";
+import type { components } from "./generated/delivery";
+import type {
+  AttemptDetail,
+  AttemptOutcome,
+  EncodedBytes,
+  EventDetail,
+  EventList,
+  EventSummary,
+  LastAttempt,
+  LatestRun,
+  ProblemDetails,
+  RunDetail,
+  RunStatus,
+} from "./index";
+
+// These assertions are checked by the type-checker (pnpm typecheck), not at run time: they fail to compile if the
+// generated types stop matching the contract in docs/api/delivery-query-api.md of HookFerry-Backend.
+describe("types generated from Delivery's OpenAPI document", () => {
+  it("marks required fields as present and nullable ones as null, never as optional", () => {
+    expectTypeOf<EventSummary["endpointName"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<EventSummary["contentType"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<EventSummary["latestRun"]>().toEqualTypeOf<LatestRun | null>();
+    expectTypeOf<LatestRun["lastAttempt"]>().toEqualTypeOf<LastAttempt | null>();
+    expectTypeOf<EventDetail["queryString"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<EventDetail["sourceIp"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<AttemptDetail["durationMillis"]>().toEqualTypeOf<number | null>();
+    expectTypeOf<AttemptDetail["statusCode"]>().toEqualTypeOf<number | null>();
+    expectTypeOf<AttemptDetail["responseExcerpt"]>().toEqualTypeOf<EncodedBytes | null>();
+    expectTypeOf<RunDetail["finishedAt"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<EventSummary>().toHaveProperty("bodySize").toEqualTypeOf<number>();
+    expectTypeOf<EventDetail["bodySha256"]>().toEqualTypeOf<string>();
+  });
+
+  it("types lists as arrays", () => {
+    expectTypeOf<EventList["events"]>().toEqualTypeOf<EventSummary[]>();
+    expectTypeOf<EventDetail["runs"]>().toEqualTypeOf<RunDetail[]>();
+    expectTypeOf<RunDetail["attempts"]>().toEqualTypeOf<AttemptDetail[]>();
+    expectTypeOf<AttemptDetail["responseHeaders"]>().toEqualTypeOf<
+      components["schemas"]["HeaderLine"][] | null
+    >();
+  });
+
+  it("lists every run status and attempt outcome", () => {
+    expectTypeOf<RunStatus>().toEqualTypeOf<"QUEUED" | "IN_PROGRESS" | "SUCCEEDED" | "FAILED">();
+    expectTypeOf<AttemptOutcome>().toEqualTypeOf<
+      "SUCCEEDED" | "HTTP_ERROR" | "TIMEOUT" | "CONNECTION_ERROR" | "BLOCKED" | "INTERRUPTED"
+    >();
+    expectTypeOf<AttemptDetail["outcome"]>().toEqualTypeOf<AttemptOutcome | null>();
+  });
+
+  it("describes encoded bytes as text or base64 with their size", () => {
+    expectTypeOf<EncodedBytes>().toEqualTypeOf<{
+      data: string;
+      encoding: "utf-8" | "base64";
+      size: number;
+    }>();
+  });
+
+  it("describes Problem Details that fit the client's ProblemDetails", () => {
+    type Problem = components["schemas"]["Problem"];
+    expectTypeOf<Problem["detail"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<Problem["correlationId"]>().toEqualTypeOf<string>();
+    expectTypeOf<Problem>().toExtend<ProblemDetails>();
+  });
+});

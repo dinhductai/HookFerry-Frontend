@@ -2,6 +2,11 @@ dist
 coverage
 pnpm-lock.yaml
 
+# Exact artefacts: the OpenAPI snapshot as the backend served it, and the types generated from it.
+# Reformatting either would make the drift checks fail.
+packages/api-client/openapi/delivery.json
+packages/api-client/src/generated/
+
 # Markdown is shared word for word with HookFerry-Backend, which has no Prettier,
 # so it is reviewed by hand instead of being reformatted here.
 *.md

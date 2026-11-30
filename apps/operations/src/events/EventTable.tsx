@@ -32,8 +32,8 @@ const columns = {
   lastResponse: "hidden md:table-cell",
 } as const;
 
-const headClass = "h-9 bg-subtle px-3 text-xs font-medium text-muted-foreground";
-const cellClass = "h-10 px-3";
+const headClass = "h-9 bg-subtle px-2 text-xs font-medium text-muted-foreground sm:px-3";
+const cellClass = "h-10 px-2 sm:px-3";
 
 function EventTableHeader() {
   return (

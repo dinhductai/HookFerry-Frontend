@@ -15,7 +15,13 @@ export function EventOverview({ event }: { event: EventDetail }) {
       <h2 id="overview-heading" className="sr-only">
         Overview
       </h2>
-      <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 [&>div]:border-b [&>div]:sm:border-r">
+      <dl
+        className={cn(
+          "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 [&>div:not(:last-child)]:border-b",
+          // Inner lines only: the panel draws the outer edge, and the last cell (the full-width SHA-256) has none.
+          "sm:max-lg:[&>div:nth-child(odd):not(:last-child)]:border-r lg:[&>div:not(:nth-child(3n)):not(:last-child)]:border-r",
+        )}
+      >
         <Field label="Event ID">
           <Mono>{event.eventId}</Mono>
           <CopyButton value={event.eventId} label="event ID" />
@@ -113,7 +119,7 @@ function Field({
   wide?: boolean;
 }) {
   return (
-    <div className={cn("min-w-0 px-4 py-3", wide && "col-span-full border-b-0 sm:border-r-0")}>
+    <div className={cn("min-w-0 px-4 py-3", wide && "col-span-full")}>
       <dt className="mb-1 text-xs text-muted-foreground">{label}</dt>
       <dd className={cn("flex min-w-0 gap-1.5", stacked ? "flex-col" : "flex-wrap items-center")}>
         {children}

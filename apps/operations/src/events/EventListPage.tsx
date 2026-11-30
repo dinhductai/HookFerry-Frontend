@@ -1,0 +1,157 @@
+import type { EventSummary } from "@hookferry/api-client";
+import { Button, Icon } from "@hookferry/ui";
+import { useEffect, useRef, useState } from "react";
+import { describeError, type ErrorView } from "./errors";
+import { EventTable, EventTableSkeleton } from "./EventTable";
+import { formatClockTime } from "./format";
+import { LiveStatus, type LiveState } from "./LiveStatus";
+import { ProblemAlert } from "./ProblemAlert";
+import { isPermanentFailure, useEventList } from "./queries";
+import { useFocusOnNavigation } from "./useFocusOnNavigation";
+
+/** The Events screen: the latest 50 webhooks, newest first, refreshed every 2 seconds. */
+export function EventListPage() {
+  const [paused, setPaused] = useState(false);
+  const events = useEventList({ paused });
+  const heading = useRef<HTMLHeadingElement>(null);
+  useFocusOnNavigation(heading);
+
+  const hasData = events.data !== undefined;
+  const refreshFailed = hasData && events.error !== null;
+  const stopped = isPermanentFailure(events.error);
+  const newEvents = useNewEventsAnnouncement(events.data?.events);
+
+  let live: { state: LiveState; text: string };
+  if (refreshFailed) {
+    live = { state: "stale", text: stopped ? "not refreshing" : "retrying every 2 s" };
+  } else if (paused) {
+    live = { state: "paused", text: "Paused" };
+  } else {
+    live = { state: "live", text: "Live · refreshes every 2 s" };
+  }
+
+  return (
+    <section aria-labelledby="events-heading" className="flex flex-col gap-4">
+      <title>Events · HookFerry</title>
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h1
+            id="events-heading"
+            ref={heading}
+            tabIndex={-1}
+            className="text-xl font-semibold tracking-tight outline-none"
+          >
+            Events
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Webhooks HookFerry received, newest first. Shows the latest 50.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <LiveStatus state={live.state} updatedAt={events.dataUpdatedAt}>
+            {live.text}
+          </LiveStatus>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setPaused((previous) => !previous);
+            }}
+          >
+            <Icon name={paused ? "play" : "pause"} />
+            {paused ? "Resume updates" : "Pause updates"}
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => void events.refetch()}>
+            <Icon name="refresh" />
+            Refresh
+          </Button>
+        </div>
+      </div>
+      {/* The page's one live region: it speaks when events arrive or a refresh starts failing, never on every poll. */}
+      <p role="status" aria-atomic="true" className="sr-only">
+        {refreshFailed ? "Couldn't refresh events. The list may be out of date." : newEvents}
+      </p>
+      {events.isPending ? (
+        <EventTableSkeleton />
+      ) : !hasData ? (
+        <ProblemAlert
+          view={describeError(events.error, "events")}
+          onRetry={() => void events.refetch()}
+        />
+      ) : (
+        <>
+          {refreshFailed && (
+            <ProblemAlert
+              view={refreshFailureView(
+                describeError(events.error, "events"),
+                events.dataUpdatedAt,
+                stopped,
+              )}
+              tone="warning"
+              role={null}
+            />
+          )}
+          {events.data.events.length === 0 ? (
+            <EmptyEvents />
+          ) : (
+            <EventTable events={events.data.events} />
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** A failed refresh beside the data still shown: it says how old that data is. Sign-in and permission stay as is. */
+function refreshFailureView(view: ErrorView, updatedAt: number, stopped: boolean): ErrorView {
+  if (view.status === "HTTP 401" || view.status === "HTTP 403") {
+    return view;
+  }
+  return {
+    ...view,
+    title: "Couldn't refresh events",
+    message: `The list below is from ${formatClockTime(updatedAt)} and may be out of date. ${
+      stopped ? "Use Refresh to try again." : "HookFerry keeps trying every 2 seconds."
+    } ${view.message}`,
+  };
+}
+
+function EmptyEvents() {
+  return (
+    <div className="flex flex-col items-center gap-1 rounded-lg border bg-card px-4 py-10 text-center">
+      <Icon name="inbox" className="size-7 text-muted-foreground" />
+      <h2 className="mt-2 text-base font-semibold">No events yet</h2>
+      <p className="max-w-[52ch] text-sm text-muted-foreground">
+        Webhooks appear here, newest first, a moment after Delivery stores them. This page checks
+        every 2 seconds.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * "2 new events at 14:32:09" when the list gains events it did not show before, for the page's status message. The
+ * time makes each message different, so a screen reader announces a second arrival of one event too.
+ */
+function useNewEventsAnnouncement(events: readonly EventSummary[] | undefined): string {
+  const seen = useRef<ReadonlySet<string> | null>(null);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (!events) {
+      return;
+    }
+    const previous = seen.current;
+    seen.current = new Set(events.map((event) => event.eventId));
+    if (previous === null) {
+      return;
+    }
+    const added = events.filter((event) => !previous.has(event.eventId)).length;
+    if (added > 0) {
+      setMessage(
+        `${added === 1 ? "1 new event" : `${String(added)} new events`} at ${formatClockTime(Date.now())}`,
+      );
+    }
+  }, [events]);
+  return message;
+}

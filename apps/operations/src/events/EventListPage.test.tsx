@@ -1,0 +1,359 @@
+import { focusManager } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { json, networkFailure, problem, requestedPaths, sequence, stubApi } from "../test/api";
+import { EVENT_ID, OTHER_EVENT_ID, lastAttempt, summary } from "../test/fixtures";
+import { renderOperationsAt } from "../test/render";
+
+const LIST_PATH = "/api/delivery/events?limit=50";
+
+beforeEach(() => {
+  // Fake timers that still advance with real time, so Testing Library's waitFor keeps working.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  focusManager.setFocused(undefined);
+});
+
+function rows() {
+  return within(screen.getByRole("table")).getAllByRole("row").slice(1);
+}
+
+describe("Events list: loading, data and empty states", () => {
+  it("shows the table's shape while loading, then the events in the backend's order", async () => {
+    let release: (() => void) | undefined;
+    const fetchMock = stubApi(
+      () =>
+        new Promise((resolve) => {
+          release = () => {
+            resolve(json({ events: [summary({ eventId: OTHER_EVENT_ID }), summary()] }));
+          };
+        }),
+    );
+
+    renderOperationsAt("/operations");
+
+    expect(screen.getByRole("table", { name: "Loading events" })).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    await waitFor(() => {
+      expect(release).toBeDefined();
+    });
+    act(() => {
+      release?.();
+    });
+
+    expect(
+      await screen.findByRole("table", { name: "Latest webhook events, newest first" }),
+    ).toBeInTheDocument();
+    expect(rows().map((row) => within(row).getAllByRole("link")[0]?.textContent)).toEqual([
+      OTHER_EVENT_ID,
+      EVENT_ID,
+    ]);
+    expect(requestedPaths(fetchMock)).toEqual([LIST_PATH]);
+    expect(screen.getByText("2 events shown")).toBeInTheDocument();
+  });
+
+  it("shows every delivery state as text, and the HTTP status apart from it", async () => {
+    stubApi(() =>
+      json({
+        events: [
+          summary({ eventId: "00000000-0000-4000-8000-000000000001" }),
+          summary({
+            eventId: "00000000-0000-4000-8000-000000000002",
+            latestRun: {
+              runId: OTHER_EVENT_ID,
+              kind: "INITIAL",
+              status: "FAILED",
+              attemptCount: 1,
+              lastAttempt: lastAttempt({ outcome: "HTTP_ERROR", statusCode: 500 }),
+            },
+          }),
+          summary({
+            eventId: "00000000-0000-4000-8000-000000000003",
+            latestRun: {
+              runId: OTHER_EVENT_ID,
+              kind: "INITIAL",
+              status: "IN_PROGRESS",
+              attemptCount: 1,
+              lastAttempt: lastAttempt({ outcome: null, statusCode: null, finishedAt: null }),
+            },
+          }),
+          summary({
+            eventId: "00000000-0000-4000-8000-000000000004",
+            latestRun: {
+              runId: OTHER_EVENT_ID,
+              kind: "INITIAL",
+              status: "QUEUED",
+              attemptCount: 0,
+              lastAttempt: null,
+            },
+          }),
+          summary({
+            eventId: "00000000-0000-4000-8000-000000000005",
+            latestRun: {
+              runId: OTHER_EVENT_ID,
+              kind: "INITIAL",
+              status: "FAILED",
+              attemptCount: 1,
+              lastAttempt: lastAttempt({ outcome: "TIMEOUT", statusCode: null }),
+            },
+          }),
+          summary({
+            eventId: "00000000-0000-4000-8000-000000000006",
+            latestRun: null,
+            endpointName: null,
+            contentType: null,
+            bodySize: 0,
+          }),
+        ],
+      }),
+    );
+
+    renderOperationsAt("/operations");
+
+    await screen.findByRole("table", { name: "Latest webhook events, newest first" });
+    const cells = rows().map((row) =>
+      within(row)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    );
+    expect(cells.map((row) => [row[0], row[6], row[7]])).toEqual([
+      ["Succeeded", "1", "200"],
+      ["Failed", "1", "500"],
+      ["In progress", "1", "In flight"],
+      ["Queued", "0", "—No attempt yet"],
+      ["Failed", "1", "Timed out"],
+      ["No run", "—No run", "—No attempt yet"],
+    ]);
+    expect(cells[5]?.[2]).toBe("Name unknown · 7d1e5a20");
+    expect(cells[5]?.[4]).toBe("—None");
+    expect(cells[5]?.[5]).toBe("0 B");
+    expect(cells[0]?.[5]).toBe("1.2 KiB");
+  });
+
+  it("gives each row a link to its event and a button that copies the full ID", async () => {
+    stubApi(() => json({ events: [summary()] }));
+
+    renderOperationsAt("/operations");
+
+    const link = await screen.findByRole("link", { name: EVENT_ID });
+    expect(link).toHaveAttribute("href", `/operations/events/${EVENT_ID}`);
+    expect(link).toHaveTextContent(EVENT_ID);
+    expect(screen.getByRole("button", { name: "Copy event ID 3f2c9a1e" })).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getByText("3f2c9a1e")).toBeVisible();
+  });
+
+  it("renders untrusted names and types as text", async () => {
+    stubApi(() =>
+      json({
+        events: [
+          summary({ endpointName: "<img src=x onerror=alert(1)>", contentType: "<b>bold</b>" }),
+        ],
+      }),
+    );
+
+    const { container } = renderOperationsAt("/operations");
+
+    expect(await screen.findByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
+    expect(screen.getByText("<b>bold</b>")).toBeInTheDocument();
+    expect(container.querySelector("img, b")).toBeNull();
+  });
+
+  it("says there are no events yet when the list is empty", async () => {
+    stubApi(() => json({ events: [] }));
+
+    renderOperationsAt("/operations");
+
+    expect(await screen.findByRole("heading", { name: "No events yet" })).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+});
+
+describe("Events list: polling", () => {
+  it("refreshes every 2 seconds, adds new events at the top and announces them once", async () => {
+    const fetchMock = stubApi(
+      sequence(
+        () => json({ events: [summary()] }),
+        () => json({ events: [summary({ eventId: OTHER_EVENT_ID }), summary()] }),
+      ),
+    );
+    renderOperationsAt("/operations");
+    await screen.findByRole("link", { name: EVENT_ID });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+
+    expect(await screen.findByRole("link", { name: OTHER_EVENT_ID })).toBeInTheDocument();
+    expect(rows()).toHaveLength(2);
+    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/^1 new event at \d\d:\d\d:\d\d$/)).toHaveAttribute("role", "status");
+  });
+
+  it("passes an abort signal with every request", async () => {
+    const fetchMock = stubApi(() => json({ events: [] }));
+
+    renderOperationsAt("/operations");
+
+    await screen.findByRole("heading", { name: "No events yet" });
+    expect(fetchMock.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("stops polling while paused and resumes when asked", async () => {
+    const fetchMock = stubApi(() => json({ events: [summary()] }));
+    renderOperationsAt("/operations");
+    await screen.findByRole("link", { name: EVENT_ID });
+
+    fireEvent.click(screen.getByRole("button", { name: "Pause updates" }));
+    const callsWhenPaused = fetchMock.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+
+    expect(fetchMock.mock.calls.length).toBe(callsWhenPaused);
+    expect(screen.getByText(/^Paused/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Resume updates" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(callsWhenPaused);
+  });
+
+  it("does not poll while the browser tab is in the background", async () => {
+    const fetchMock = stubApi(() => json({ events: [summary()] }));
+    renderOperationsAt("/operations");
+    await screen.findByRole("link", { name: EVENT_ID });
+
+    act(() => {
+      focusManager.setFocused(false);
+    });
+    const callsWhenHidden = fetchMock.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+
+    expect(fetchMock.mock.calls.length).toBe(callsWhenHidden);
+  });
+
+  it("refreshes at once on Refresh", async () => {
+    const fetchMock = stubApi(() => json({ events: [summary()] }));
+    renderOperationsAt("/operations");
+    await screen.findByRole("link", { name: EVENT_ID });
+    const before = fetchMock.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBe(before + 1);
+    });
+  });
+
+  it("keeps the last list on screen when a refresh fails, and says it is out of date", async () => {
+    stubApi(sequence(() => json({ events: [summary()] }), networkFailure));
+    renderOperationsAt("/operations");
+    await screen.findByRole("link", { name: EVENT_ID });
+
+    // The next poll, then its two retries (500 ms and 1 s apart).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000 + 500 + 1000 + 100);
+    });
+
+    expect(await screen.findByText("Couldn't refresh events")).toBeInTheDocument();
+    expect(screen.getByText(/^The list below is from .* may be out of date\./)).toBeInTheDocument();
+    expect(screen.getByText("Out of date ·")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: EVENT_ID })).toBeInTheDocument();
+    expect(
+      screen.getByText("Couldn't refresh events. The list may be out of date."),
+    ).toHaveAttribute("role", "status");
+  });
+});
+
+describe("Events list: errors", () => {
+  it("shows a failed first load with the Problem detail, type and correlation ID, and tries again", async () => {
+    const fetchMock = stubApi(
+      sequence(
+        () =>
+          problem(503, "storage-unavailable", "Delivery's database is not reachable.", "corr-503"),
+        () =>
+          problem(503, "storage-unavailable", "Delivery's database is not reachable.", "corr-503"),
+        () =>
+          problem(503, "storage-unavailable", "Delivery's database is not reachable.", "corr-503"),
+        () => json({ events: [summary()] }),
+      ),
+    );
+    renderOperationsAt("/operations");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    const alert = await screen.findByRole("alert");
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(alert).toHaveTextContent("Couldn't load events");
+    expect(alert).toHaveTextContent("Delivery's database is not reachable.");
+    expect(alert).toHaveTextContent("HTTP 503 · urn:hookferry:problem:storage-unavailable");
+    expect(alert).toHaveTextContent("Correlation ID corr-503");
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("link", { name: EVENT_ID })).toBeInTheDocument();
+  });
+
+  it("does not retry a 403 and shows a permission message", async () => {
+    const fetchMock = stubApi(() => problem(403, "forbidden", "Forbidden"));
+
+    renderOperationsAt("/operations");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You don't have permission to view events",
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("calls onUnauthorized once on a 401 and stops polling", async () => {
+    const fetchMock = stubApi(() => problem(401, "unauthorized", "Unauthorized"));
+
+    const { onUnauthorized } = renderOperationsAt("/operations");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sign-in required");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(onUnauthorized).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("refuses a response that does not match the contract, without showing it", async () => {
+    stubApi(() => json({ events: [{ eventId: "not-a-uuid", secret: "test-only-marker" }] }));
+
+    renderOperationsAt("/operations");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("HookFerry returned a response this page doesn't understand.");
+    expect(document.body).not.toHaveTextContent("test-only-marker");
+  });
+
+  it("shows a fixed sentence for an unexpected redirect", async () => {
+    stubApi(
+      () => new Response(null, { status: 302, headers: { Location: "https://example.com/login" } }),
+    );
+
+    renderOperationsAt("/operations");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "HookFerry answered with an unexpected redirect.",
+    );
+    expect(document.body).not.toHaveTextContent("example.com");
+  });
+});

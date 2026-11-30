@@ -1,15 +1,10 @@
-import {
-  Button,
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@hookferry/ui";
+import { Button } from "@hookferry/ui";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { Link, Route, Routes, useParams } from "react-router";
 import type { MiniAppProps } from "./contract";
+import { EventListPage } from "./events/EventListPage";
+import { createOperationsQueryClient } from "./queryClient";
 import "./index.css";
 
 /**
@@ -17,47 +12,31 @@ import "./index.css";
  *
  * It never creates a router: its routes are relative, so they render inside whichever router mounts the app —
  * the Shell's under /operations/* when federated, or the standalone one in main.tsx.
+ *
+ * It owns its server state: one QueryClient per mounted app, kept for the app's lifetime and shared with nobody.
  */
-export default function App({ basePath }: MiniAppProps) {
-  return (
-    <section data-mini-app="operations" className="mx-auto flex max-w-5xl flex-col gap-6 p-8">
-      <Routes>
-        <Route index element={<EventsPage />} />
-        <Route path="events/:eventId" element={<EventPage />} />
-        <Route path="*" element={<NotFound basePath={basePath} />} />
-      </Routes>
-    </section>
+export default function App({ basePath, onUnauthorized }: MiniAppProps) {
+  // The QueryClient is created once; it reaches the latest callback the Shell passed through this ref.
+  const latestOnUnauthorized = useRef(onUnauthorized);
+  useEffect(() => {
+    latestOnUnauthorized.current = onUnauthorized;
+  }, [onUnauthorized]);
+  const [queryClient] = useState(() =>
+    createOperationsQueryClient(() => {
+      latestOnUnauthorized.current();
+    }),
   );
-}
 
-const columns = ["Event", "Endpoint", "Received", "Status"] as const;
-
-function EventsPage() {
   return (
-    <>
-      <h1 className="text-2xl font-semibold tracking-tight">Events</h1>
-      <Table>
-        <TableCaption>Webhook events received by HookFerry</TableCaption>
-        <TableHeader>
-          <TableRow>
-            {columns.map((column) => (
-              <TableHead key={column}>{column}</TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <TableRow>
-            <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-              No events yet.{" "}
-              <Link to="events/123" className="underline underline-offset-4">
-                Open a sample event
-              </Link>{" "}
-              to try nested routes.
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-    </>
+    <QueryClientProvider client={queryClient}>
+      <div data-mini-app="operations" className="flex flex-col gap-6">
+        <Routes>
+          <Route index element={<EventListPage />} />
+          <Route path="events/:eventId" element={<EventPage />} />
+          <Route path="*" element={<NotFound basePath={basePath} />} />
+        </Routes>
+      </div>
+    </QueryClientProvider>
   );
 }
 

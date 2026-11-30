@@ -9,9 +9,9 @@ This repository holds the web UI: a Shell and Mini Apps, composed at runtime wit
 | Path | Package | Purpose |
 | --- | --- | --- |
 | `apps/shell` | `@hookferry/shell` | Host: layout, navigation and the only router; loads Mini Apps at runtime from `/config/remotes.json`. Dev server <http://127.0.0.1:5173> |
-| `apps/operations` | `@hookferry/operations` | Mini App for events, deliveries and attempts; exposes `./App` in `remoteEntry.js`. Standalone dev server <http://127.0.0.1:5174/operations> |
-| `packages/ui` | `@hookferry/ui` | shadcn/ui components (Button, Table) and the Tailwind CSS theme |
-| `packages/api-client` | `@hookferry/api-client` | The only way to call the backend: same-origin `/api/` paths, a correlation ID per call, Problem Details errors |
+| `apps/operations` | `@hookferry/operations` | Mini App for webhook events: the event list and the event detail with runs and attempts (since S12); exposes `./App` in `remoteEntry.js`. Standalone dev server <http://127.0.0.1:5174/operations>. See [`apps/operations/README.md`](apps/operations/README.md) |
+| `packages/ui` | `@hookferry/ui` | The Tailwind CSS theme (light and dark, status tones) and shared components: shadcn/ui Button, Table and Skeleton, plus StatusBadge, CodeBlock, CopyButton, Alert and Icon |
+| `packages/api-client` | `@hookferry/api-client` | The only way to call the backend: same-origin `/api/` paths, a correlation ID and a 10 s timeout per call, Problem Details errors, Delivery's API with generated types and runtime contract checks. See [`packages/api-client/README.md`](packages/api-client/README.md) |
 | `packages/config` | `@hookferry/config` | The shared strict TypeScript configuration |
 
 Packages are consumed as TypeScript source by the apps' Vite builds, so they have no build step of their own. Apps never import each other.
@@ -25,7 +25,7 @@ Packages are consumed as TypeScript source by the apps' Vite builds, so they hav
 
 ```bash
 pnpm install --frozen-lockfile        # install exactly what pnpm-lock.yaml records
-pnpm --filter @hookferry/shell dev    # Shell on http://127.0.0.1:5173 (Mini Apps need the composed stack below)
+pnpm --filter @hookferry/shell dev    # Shell on http://127.0.0.1:5173; Operations from its preview server (below)
 pnpm --filter @hookferry/operations dev    # Operations standalone, with hot reload
 
 pnpm format:check                     # Prettier (pnpm format fixes it)
@@ -33,9 +33,45 @@ pnpm lint                             # ESLint; warnings fail too
 pnpm typecheck                        # tsc in every app and package
 pnpm test                             # Vitest in every app and package
 pnpm build                            # production build of every app
+pnpm check:api-types                  # generated API types match the committed OpenAPI snapshot (no backend needed)
 ```
 
 Development servers listen on `127.0.0.1` only.
+
+## Running against the backend
+
+The screens call Delivery's query API (HookFerry-Backend, S9) through a development proxy, so the browser only ever calls its own origin, as it will through the edge:
+
+| Server | Proxies | Default target | Override |
+| --- | --- | --- | --- |
+| Operations `dev` and `preview` (5174) | `/api/delivery` | `http://127.0.0.1:8093` (Delivery) | `HOOKFERRY_DELIVERY_URL` |
+| Shell `dev` and `preview` (5173) | `/api/delivery` | `http://127.0.0.1:8093` | `HOOKFERRY_DELIVERY_URL` |
+| Shell `dev` and `preview` (5173) | `/apps/operations/` | `http://127.0.0.1:5174` (Operations' `preview`) | `HOOKFERRY_OPERATIONS_URL` |
+
+```bash
+pnpm --filter @hookferry/operations dev                    # standalone: http://127.0.0.1:5174/operations
+
+pnpm build                                                 # through the Shell, from production builds:
+pnpm --filter @hookferry/operations preview                # terminal 1
+pnpm --filter @hookferry/shell preview                     # terminal 2: http://127.0.0.1:5173/operations
+```
+
+- **Where the overrides come from:** the environment, or a git-ignored `.env` file in the app's folder. They are read only by the Vite config and never reach the browser's code.
+- **Development only.** This is not the production routing: the edge routes in S13, and the BFF from M1-1.
+- **Hot reload of a Mini App inside the Shell** is still open (ADR 0002, F2): develop Operations standalone.
+- **More:** polling, states, security and limitations are in [`apps/operations/README.md`](apps/operations/README.md); the OpenAPI snapshot workflow is in [`packages/api-client/README.md`](packages/api-client/README.md); the S12 decisions and their alternatives are in [`docs/adr/0003-operations-event-screens.md`](docs/adr/0003-operations-event-screens.md).
+
+## Design and security
+
+The look follows the S12 design review:
+- **Surfaces and type.** Neutral slate surfaces with hairline borders and no shadows; system fonts, with a monospace font for IDs, hashes and payloads.
+- **Status.** Colour is used only for status, always with an icon and text. Every text colour has at least 5.4:1 contrast in both themes.
+- **Theme.** The Shell owns it, and it follows the system's colour scheme.
+
+Webhook data is untrusted:
+- It renders as text only, never as HTML; lint forbids `dangerouslySetInnerHTML`, `innerHTML`, `eval` and similar.
+- Masked values stay masked.
+- Nothing is stored in the browser or logged.
 
 ## Module Federation
 

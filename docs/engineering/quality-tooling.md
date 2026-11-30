@@ -20,11 +20,12 @@ Proposed on 28 Nov 2026 and approved for S10 on 29 Nov 2026. Versions were check
 | `pnpm typecheck` | `tsc --noEmit` in every app and package |
 | `pnpm test` | Vitest in every app and package |
 | `pnpm build` | Vite production build of every app |
+| `pnpm check:api-types` | The committed API types are what the committed OpenAPI snapshot generates (since S12; also in CI) |
 
 ## Formatting: Prettier
 
 - `.prettierrc.json` sets only `printWidth: 100`; everything else is Prettier's default.
-- `.prettierignore` skips build output, the lockfile and Markdown. Markdown is shared word for word with HookFerry-Backend, which has no Prettier, so it is reviewed by hand.
+- `.prettierignore` skips build output, the lockfile, the OpenAPI snapshot and the types generated from it (since S12: reformatting them would break the drift checks), and Markdown. Markdown is shared word for word with HookFerry-Backend, which has no Prettier, so it is reviewed by hand.
 
 ## Linting: ESLint 10
 
@@ -34,9 +35,10 @@ Proposed on 28 Nov 2026 and approved for S10 on 29 Nov 2026. Versions were check
 - `react-hooks/rules-of-hooks` (error) and `react-hooks/exhaustive-deps` (warning, which still fails the lint).
 - `react-refresh/only-export-components`, allowing `buttonVariants` next to `Button` as shadcn/ui expects.
 - `@typescript-eslint/no-explicit-any` as an error.
+- `no-restricted-syntax`, `no-eval` and `no-new-func` (since S12): no `dangerouslySetInnerHTML`, `innerHTML` or `outerHTML` assignment, `insertAdjacentHTML`, `document.write`, `eval` or `new Function`, because webhook and API data render as text only.
 - `no-restricted-imports` in `apps/**`: an app may not import another app; shared code goes through `packages/*`.
 - `eslint-config-prettier` last, so formatting is left to Prettier.
-- Plain JavaScript files (only `eslint.config.js`) are linted without type information.
+- Plain JavaScript files (`eslint.config.js` and the api-client's scripts) are linted without type information. The generated API types are not linted.
 
 Accessibility is not linted while `eslint-plugin-jsx-a11y` lacks ESLint 10 support. Component tests query by role and accessible name instead, which fails when a control has no accessible name.
 

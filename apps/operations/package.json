@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@hookferry/ui": "workspace:*",
+    "@tanstack/react-query": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-router": "catalog:"

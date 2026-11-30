@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@hookferry/config": "workspace:*",
+    "openapi-typescript": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

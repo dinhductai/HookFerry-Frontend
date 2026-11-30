@@ -6,7 +6,7 @@ import { EventTable, EventTableSkeleton } from "./EventTable";
 import { formatClockTime } from "./format";
 import { LiveStatus, type LiveState } from "./LiveStatus";
 import { ProblemAlert } from "./ProblemAlert";
-import { isPermanentFailure, useEventList } from "./queries";
+import { isPermanentFailure, STALE_AFTER_MILLIS, useEventList } from "./queries";
 import { useFocusOnNavigation } from "./useFocusOnNavigation";
 
 /** The Events screen: the latest 50 webhooks, newest first, refreshed every 2 seconds. */
@@ -48,7 +48,11 @@ export function EventListPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-          <LiveStatus state={live.state} updatedAt={events.dataUpdatedAt}>
+          <LiveStatus
+            state={live.state}
+            updatedAt={events.dataUpdatedAt}
+            staleAfterMillis={STALE_AFTER_MILLIS}
+          >
             {live.text}
           </LiveStatus>
           <Button

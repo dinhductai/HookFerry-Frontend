@@ -255,6 +255,27 @@ describe("Events list: polling", () => {
     });
   });
 
+  it("calls the list out of date while a refresh gets no answer, before anything has failed", async () => {
+    stubApi(
+      sequence(
+        () => json({ events: [summary()] }),
+        () => new Promise<Response>(() => undefined),
+      ),
+    );
+    renderOperationsAt("/operations");
+    await screen.findByRole("link", { name: EVENT_ID });
+    expect(screen.getByText(/^Live · refreshes every 2 s/)).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7000);
+    });
+
+    expect(screen.getByText("Out of date ·").parentElement?.textContent).toMatch(
+      /^Out of date · waiting for an answer · last updated \d\d:\d\d:\d\d$/,
+    );
+    expect(screen.getByRole("link", { name: EVENT_ID })).toBeInTheDocument();
+  });
+
   it("keeps the last list on screen when a refresh fails, and says it is out of date", async () => {
     stubApi(sequence(() => json({ events: [summary()] }), networkFailure));
     renderOperationsAt("/operations");

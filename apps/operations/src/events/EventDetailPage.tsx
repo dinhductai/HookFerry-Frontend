@@ -8,7 +8,7 @@ import { EventOverview } from "./EventOverview";
 import { formatClockTime, formatFullTime, shortId } from "./format";
 import { LiveStatus } from "./LiveStatus";
 import { ProblemAlert } from "./ProblemAlert";
-import { isPermanentFailure, useEventDetail } from "./queries";
+import { isPermanentFailure, STALE_AFTER_MILLIS, useEventDetail } from "./queries";
 import { RequestSection } from "./RequestSection";
 import { latestRunOf, runLook } from "./status";
 import { useFocusOnNavigation } from "./useFocusOnNavigation";
@@ -92,6 +92,7 @@ function EventDetailView({ eventId }: { eventId: string }) {
               <LiveStatus
                 state={refreshFailed ? "stale" : polling === "polling" ? "live" : "idle"}
                 updatedAt={event.dataUpdatedAt}
+                staleAfterMillis={STALE_AFTER_MILLIS}
               >
                 {refreshFailed
                   ? isPermanentFailure(event.error)

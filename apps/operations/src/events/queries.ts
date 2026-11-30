@@ -13,6 +13,9 @@ import { isRunFinished } from "./status";
 /** Both screens refresh every 2 seconds while there is something to see change (S12 card). */
 export const POLL_INTERVAL_MILLIS = 2000;
 
+/** Live data older than three polls is called out of date, even while its request has not failed yet. */
+export const STALE_AFTER_MILLIS = 3 * POLL_INTERVAL_MILLIS;
+
 /** An event with no run is checked this many times (about a minute), then left until the user refreshes it. */
 export const NO_RUN_POLL_LIMIT = 30;
 

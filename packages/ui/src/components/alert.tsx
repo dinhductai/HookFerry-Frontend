@@ -20,9 +20,10 @@ type AlertProps = {
   action?: ReactNode;
   /**
    * "alert" for a failure that replaces the content; "status" for a notice beside content that is still usable, so a
-   * screen reader announces it politely, once.
+   * screen reader announces it politely; null when the page announces it itself (content that changes while it is
+   * shown, such as a correlation ID per failed poll, would otherwise be announced again and again).
    */
-  role?: "alert" | "status";
+  role?: "alert" | "status" | null;
   className?: string;
 };
 
@@ -38,7 +39,7 @@ export function Alert({
 }: AlertProps) {
   return (
     <div
-      role={role}
+      role={role ?? undefined}
       data-slot="alert"
       data-tone={tone}
       className={cn(

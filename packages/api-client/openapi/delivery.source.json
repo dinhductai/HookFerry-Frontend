@@ -1,0 +1,7 @@
+{
+  "service": "delivery-service",
+  "document": "GET /v3/api-docs",
+  "backendRepository": "https://github.com/dinhductai/HookFerry-Backend",
+  "backendCommit": "2c8188a7235b4c9fb3bbe98502549984bd377d33",
+  "retrievedOn": "2026-11-30"
+}

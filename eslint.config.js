@@ -7,7 +7,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  { ignores: ["**/dist/**", "**/coverage/**"] },
+  { ignores: ["**/dist/**", "**/coverage/**", "packages/api-client/src/generated/**"] },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   {

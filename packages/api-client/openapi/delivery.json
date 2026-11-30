@@ -1,0 +1,650 @@
+{
+  "components": {
+    "schemas": {
+      "AttemptDetail": {
+        "description": "An attempt as stored; one in flight has no finish time, outcome, status, duration or response",
+        "properties": {
+          "attemptNumber": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "durationMillis": {
+            "description": "Milliseconds the attempt took; null while in flight or when interrupted",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "errorDetail": {
+            "description": "A fixed code such as RESPONSE_TIMEOUT or LEASE_EXPIRED; null if none",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finishedAt": {
+            "description": "null while the attempt is in flight",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "description": "null while the attempt is in flight",
+            "enum": [
+              "SUCCEEDED",
+              "HTTP_ERROR",
+              "TIMEOUT",
+              "CONNECTION_ERROR",
+              "BLOCKED",
+              "INTERRUPTED",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "responseExcerpt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EncodedBytes"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first 16 KiB of the response body, not masked; null when no response arrived, empty for an empty body"
+          },
+          "responseHeaders": {
+            "description": "Sensitive values masked; null when no response arrived",
+            "items": {
+              "$ref": "#/components/schemas/HeaderLine"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "statusCode": {
+            "description": "The destination's status; null if none arrived",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "attemptNumber",
+          "durationMillis",
+          "errorDetail",
+          "finishedAt",
+          "outcome",
+          "responseExcerpt",
+          "responseHeaders",
+          "startedAt",
+          "statusCode"
+        ],
+        "type": "object"
+      },
+      "EncodedBytes": {
+        "description": "Stored bytes, exactly: UTF-8 text when the bytes are UTF-8 without a NUL, otherwise base64. Not masked: it may contain sensitive data.",
+        "properties": {
+          "data": {
+            "description": "The text, or standard base64 with padding (RFC 4648)",
+            "type": "string"
+          },
+          "encoding": {
+            "enum": [
+              "utf-8",
+              "base64"
+            ],
+            "type": "string"
+          },
+          "size": {
+            "description": "The number of bytes stored",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "data",
+          "encoding",
+          "size"
+        ],
+        "type": "object"
+      },
+      "EventDetail": {
+        "description": "An event with every run and attempt; sensitive header and query values masked, the body not",
+        "properties": {
+          "body": {
+            "$ref": "#/components/schemas/EncodedBytes"
+          },
+          "bodySha256": {
+            "description": "SHA-256 of the body, as lower-case hexadecimal",
+            "type": "string"
+          },
+          "contentType": {
+            "description": "The stored Content-Type; null if the webhook had none",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correlationId": {
+            "description": "The correlation ID Ingestion gave the webhook",
+            "type": "string"
+          },
+          "endpointId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "endpointName": {
+            "description": "From Delivery's replica of the endpoint; null while the replica does not know it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eventId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "headers": {
+            "description": "Every header line in the order received, sensitive values masked",
+            "items": {
+              "$ref": "#/components/schemas/HeaderLine"
+            },
+            "type": "array"
+          },
+          "queryString": {
+            "description": "Sensitive parameter values masked; null when the request had none, empty when it was empty, *** when it could not be classified",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receivedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "runs": {
+            "description": "Newest first, the run ID breaking a tie",
+            "items": {
+              "$ref": "#/components/schemas/RunDetail"
+            },
+            "type": "array"
+          },
+          "sourceIp": {
+            "description": "The address Ingestion saw the webhook come from; null if unknown",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "body",
+          "bodySha256",
+          "contentType",
+          "correlationId",
+          "endpointId",
+          "endpointName",
+          "eventId",
+          "headers",
+          "queryString",
+          "receivedAt",
+          "runs",
+          "sourceIp"
+        ],
+        "type": "object"
+      },
+      "EventList": {
+        "description": "The newest events, newest first, the event ID breaking a tie; empty when none is stored",
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "type": "object"
+      },
+      "EventSummary": {
+        "description": "An event without its headers, query string or body, with its latest run",
+        "properties": {
+          "bodySize": {
+            "description": "The body's size in bytes",
+            "format": "int32",
+            "type": "integer"
+          },
+          "contentType": {
+            "description": "The stored Content-Type; null if the webhook had none",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endpointId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "endpointName": {
+            "description": "From Delivery's replica of the endpoint; null while the replica does not know it",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eventId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "latestRun": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LatestRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run created last; null if the event has none"
+          },
+          "receivedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bodySize",
+          "contentType",
+          "endpointId",
+          "endpointName",
+          "eventId",
+          "latestRun",
+          "receivedAt"
+        ],
+        "type": "object"
+      },
+      "HeaderLine": {
+        "description": "One header line, in the order received; a name sent twice appears twice.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "description": "The value as received, or *** (Authorization: the scheme and ***) where it may hold a secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
+      "LastAttempt": {
+        "description": "The attempt with the highest number. One in flight has no finish time, outcome or status code.",
+        "properties": {
+          "attemptNumber": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "finishedAt": {
+            "description": "null while the attempt is in flight",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "description": "null while the attempt is in flight",
+            "enum": [
+              "SUCCEEDED",
+              "HTTP_ERROR",
+              "TIMEOUT",
+              "CONNECTION_ERROR",
+              "BLOCKED",
+              "INTERRUPTED",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "statusCode": {
+            "description": "The destination's status; null if none arrived or the attempt is in flight",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "attemptNumber",
+          "finishedAt",
+          "outcome",
+          "startedAt",
+          "statusCode"
+        ],
+        "type": "object"
+      },
+      "LatestRun": {
+        "description": "The run created last, the run ID breaking a tie",
+        "properties": {
+          "attemptCount": {
+            "description": "Attempts started so far, interrupted ones included",
+            "format": "int32",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "INITIAL; later milestones add other kinds",
+            "type": "string"
+          },
+          "lastAttempt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastAttempt"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The attempt with the highest number, finished or not; null before the first attempt"
+          },
+          "runId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "QUEUED",
+              "IN_PROGRESS",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "attemptCount",
+          "kind",
+          "lastAttempt",
+          "runId",
+          "status"
+        ],
+        "type": "object"
+      },
+      "Problem": {
+        "description": "RFC 9457 Problem Details",
+        "properties": {
+          "correlationId": {
+            "description": "The request's correlation ID, also in the X-Correlation-ID header",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "example": "/api/delivery/events",
+            "type": "string"
+          },
+          "status": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "example": "urn:hookferry:problem:event-not-found",
+            "type": "string"
+          }
+        },
+        "required": [
+          "correlationId",
+          "instance",
+          "status",
+          "title",
+          "type"
+        ],
+        "type": "object"
+      },
+      "RunDetail": {
+        "description": "A run with its attempts; its destination is never shown",
+        "properties": {
+          "attemptCount": {
+            "description": "Attempts started so far, interrupted ones included",
+            "format": "int32",
+            "type": "integer"
+          },
+          "attempts": {
+            "description": "By attempt number",
+            "items": {
+              "$ref": "#/components/schemas/AttemptDetail"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "finishedAt": {
+            "description": "null while the run is queued or in progress",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "INITIAL; later milestones add other kinds",
+            "type": "string"
+          },
+          "runId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "QUEUED",
+              "IN_PROGRESS",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "attemptCount",
+          "attempts",
+          "createdAt",
+          "finishedAt",
+          "kind",
+          "runId",
+          "status"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Stored webhooks with their delivery runs and attempts, for the Operations app. Local only and unauthenticated until authentication arrives (M1-4).",
+    "title": "HookFerry Delivery query API",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/delivery/events": {
+      "get": {
+        "description": "Newest first by received time, the event ID breaking a tie, each with its latest run and that run's latest attempt. No headers, query strings or bodies.",
+        "operationId": "latest",
+        "parameters": [
+          {
+            "description": "How many events, 1 to 200",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventList"
+                }
+              }
+            },
+            "description": "The newest events; an empty list when none is stored"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "invalid-limit: limit is not a whole number from 1 to 200 without leading zeros, or was sent empty or more than once"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "internal-server-error: the request failed; quote its correlationId"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "storage-unavailable: Delivery's database is unavailable"
+          }
+        },
+        "summary": "List the newest events",
+        "tags": [
+          "Events"
+        ]
+      }
+    },
+    "/api/delivery/events/{eventId}": {
+      "get": {
+        "description": "Header values and the query string are masked where they may hold a secret: by name, a heuristic that cannot find every secret. The body and response excerpts are not masked.",
+        "operationId": "detail",
+        "parameters": [
+          {
+            "description": "The event ID",
+            "in": "path",
+            "name": "eventId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventDetail"
+                }
+              }
+            },
+            "description": "The event"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "invalid-event-id: the event ID is not a UUID in its 8-4-4-4-12 form"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "event-not-found: no event with this ID is stored"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "internal-server-error: the request failed; quote its correlationId"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "storage-unavailable: Delivery's database is unavailable"
+          }
+        },
+        "summary": "Get one event with every run and attempt",
+        "tags": [
+          "Events"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "description": "Stored webhooks with their delivery runs and attempts",
+      "name": "Events"
+    }
+  ]
+}

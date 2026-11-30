@@ -282,6 +282,49 @@ describe("getJson: error responses", () => {
     });
   });
 
+  it("keeps only Problem Details fields with the expected type, format and length", async () => {
+    stubFetch(
+      new Response(
+        JSON.stringify({
+          type: "javascript:alert(1)",
+          title: "x".repeat(201),
+          status: "503",
+          detail: "Delivery's database is not reachable.",
+          instance: "/api/delivery/events",
+          correlationId: "has spaces and <tags>",
+          trace: "at org.example.Secret",
+        }),
+        { status: 503, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    );
+
+    const result = await getJson("/api/delivery/events");
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        kind: "http",
+        problem: {
+          detail: "Delivery's database is not reachable.",
+          instance: "/api/delivery/events",
+        },
+      },
+    });
+    expect(
+      !result.ok && result.error.kind === "http" && Object.keys(result.error.problem ?? {}),
+    ).toEqual(["detail", "instance"]);
+  });
+
+  it("ignores a correlation ID header that is not in the backend's format", async () => {
+    const fetchMock = stubFetch(
+      new Response(null, { status: 502, headers: { [CORRELATION_HEADER]: "<script>" } }),
+    );
+
+    const result = await getJson("/api/delivery/events");
+
+    expect(result).toMatchObject({ ok: false, error: { correlationId: sentId(fetchMock) } });
+  });
+
   it("returns a network error with the sent correlation ID when fetch fails", async () => {
     const fetchMock = stubFetch(new TypeError("Failed to fetch"));
 

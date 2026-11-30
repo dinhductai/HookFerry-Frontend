@@ -1,0 +1,171 @@
+import {
+  arrayOf,
+  integer,
+  matching,
+  nullable,
+  object,
+  oneOf,
+  string,
+  timestamp,
+  uuid,
+  UUID_PATTERN,
+  type Validator,
+} from "./contract";
+import type { components } from "./generated/delivery";
+import { getJson, type ApiResult } from "./index";
+
+/*
+ * Delivery's query API (since S9): the stored webhooks with their delivery runs and attempts. The types come from the
+ * generated OpenAPI types; the validators below check each response against them at runtime. Every validator map
+ * names every field of its type, so a contract change that adds or retypes a field fails to compile here.
+ */
+
+type Schemas = components["schemas"];
+export type EventList = Schemas["EventList"];
+export type EventSummary = Schemas["EventSummary"];
+export type LatestRun = Schemas["LatestRun"];
+export type LastAttempt = Schemas["LastAttempt"];
+export type EventDetail = Schemas["EventDetail"];
+export type RunDetail = Schemas["RunDetail"];
+export type AttemptDetail = Schemas["AttemptDetail"];
+export type HeaderLine = Schemas["HeaderLine"];
+export type EncodedBytes = Schemas["EncodedBytes"];
+export type RunStatus = RunDetail["status"];
+export type AttemptOutcome = NonNullable<AttemptDetail["outcome"]>;
+
+/** Every run status; the `Record` makes the compiler insist on all of them. */
+export const RUN_STATUSES: Record<RunStatus, true> = {
+  QUEUED: true,
+  IN_PROGRESS: true,
+  SUCCEEDED: true,
+  FAILED: true,
+};
+
+/** Every attempt outcome; `null` (an attempt in flight) is checked separately. */
+export const ATTEMPT_OUTCOMES: Record<AttemptOutcome, true> = {
+  SUCCEEDED: true,
+  HTTP_ERROR: true,
+  TIMEOUT: true,
+  CONNECTION_ERROR: true,
+  BLOCKED: true,
+  INTERRUPTED: true,
+};
+
+const ENCODINGS: Record<EncodedBytes["encoding"], true> = { "utf-8": true, base64: true };
+
+/** The page size the API applies when none is given, and its bounds. */
+export const DEFAULT_EVENT_LIMIT = 50;
+const MAX_EVENT_LIMIT = 200;
+
+const count = integer(0);
+const httpStatus = integer(100, 599);
+const runStatus = oneOf(RUN_STATUSES);
+const attemptOutcome = nullable(oneOf(ATTEMPT_OUTCOMES));
+
+const encodedBytes: Validator<EncodedBytes> = object<EncodedBytes>({
+  encoding: oneOf(ENCODINGS),
+  data: string,
+  size: count,
+});
+
+const headerLine: Validator<HeaderLine> = object<HeaderLine>({ name: string, value: string });
+
+const lastAttempt: Validator<LastAttempt> = object<LastAttempt>({
+  attemptNumber: integer(1),
+  startedAt: timestamp,
+  finishedAt: nullable(timestamp),
+  outcome: attemptOutcome,
+  statusCode: nullable(httpStatus),
+});
+
+const latestRun: Validator<LatestRun> = object<LatestRun>({
+  runId: uuid,
+  kind: string,
+  status: runStatus,
+  attemptCount: count,
+  lastAttempt: nullable(lastAttempt),
+});
+
+const eventSummary: Validator<EventSummary> = object<EventSummary>({
+  eventId: uuid,
+  endpointId: uuid,
+  endpointName: nullable(string),
+  receivedAt: timestamp,
+  contentType: nullable(string),
+  bodySize: count,
+  latestRun: nullable(latestRun),
+});
+
+export const eventList: Validator<EventList> = object<EventList>({
+  events: arrayOf(eventSummary),
+});
+
+const attemptDetail: Validator<AttemptDetail> = object<AttemptDetail>({
+  attemptNumber: integer(1),
+  startedAt: timestamp,
+  finishedAt: nullable(timestamp),
+  outcome: attemptOutcome,
+  statusCode: nullable(httpStatus),
+  durationMillis: nullable(count),
+  errorDetail: nullable(string),
+  responseHeaders: nullable(arrayOf(headerLine)),
+  responseExcerpt: nullable(encodedBytes),
+});
+
+const runDetail: Validator<RunDetail> = object<RunDetail>({
+  runId: uuid,
+  kind: string,
+  status: runStatus,
+  attemptCount: count,
+  createdAt: timestamp,
+  finishedAt: nullable(timestamp),
+  attempts: arrayOf(attemptDetail),
+});
+
+export const eventDetail: Validator<EventDetail> = object<EventDetail>({
+  eventId: uuid,
+  endpointId: uuid,
+  endpointName: nullable(string),
+  receivedAt: timestamp,
+  contentType: nullable(string),
+  correlationId: string,
+  sourceIp: nullable(string),
+  headers: arrayOf(headerLine),
+  queryString: nullable(string),
+  body: encodedBytes,
+  bodySha256: matching(/^[0-9a-f]{64}$/, "a lower-case SHA-256 in hexadecimal"),
+  runs: arrayOf(runDetail),
+});
+
+/** Whether `value` is an event ID the API accepts: a UUID in its 8-4-4-4-12 form, in either case. */
+export function isEventId(value: string): boolean {
+  return UUID_PATTERN.test(value);
+}
+
+/** `GET /api/delivery/events?limit=…`: the newest events first, at most `limit` (1 to 200, default 50). */
+export function listEvents(
+  options: { limit?: number; signal?: AbortSignal } = {},
+): Promise<ApiResult<EventList>> {
+  const limit = options.limit ?? DEFAULT_EVENT_LIMIT;
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_EVENT_LIMIT) {
+    throw new RangeError(`limit must be a whole number from 1 to ${String(MAX_EVENT_LIMIT)}`);
+  }
+  return getJson(`/api/delivery/events?limit=${String(limit)}`, {
+    validate: eventList,
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+}
+
+/** `GET /api/delivery/events/{eventId}`. Throws for an ID that is not a UUID: check it with {@link isEventId}. */
+export function getEvent(
+  eventId: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<ApiResult<EventDetail>> {
+  if (!isEventId(eventId)) {
+    throw new RangeError("eventId must be a UUID");
+  }
+  return getJson(`/api/delivery/events/${eventId}`, {
+    validate: eventDetail,
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+}

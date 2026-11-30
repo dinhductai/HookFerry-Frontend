@@ -60,7 +60,11 @@ export function EventListPage() {
             variant="outline"
             size="sm"
             onClick={() => {
-              setPaused((previous) => !previous);
+              // Resuming refreshes at once, so data that aged while paused is not left on screen until the next poll.
+              if (paused) {
+                void events.refetch();
+              }
+              setPaused(!paused);
             }}
           >
             <Icon name={paused ? "play" : "pause"} />

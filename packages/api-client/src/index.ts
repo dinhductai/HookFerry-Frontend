@@ -259,5 +259,5 @@ function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : "Network request failed";
 }
 
-export { ContractViolation } from "./contract";
+export { ContractViolation, parseInstant } from "./contract";
 export * from "./delivery";

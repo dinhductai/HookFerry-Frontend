@@ -4,6 +4,8 @@
  * what to show for null.
  */
 
+import { parseInstant } from "@hookferry/api-client";
+
 const numbers = new Intl.NumberFormat("en-US");
 
 const BINARY_UNITS = ["KiB", "MiB", "GiB"] as const;
@@ -67,7 +69,9 @@ function partsOf(instant: string | number, timeZone: string | undefined): TimePa
     ...(timeZone ? { timeZone } : {}),
   });
   const parts = Object.fromEntries(
-    format.formatToParts(new Date(instant)).map((part) => [part.type, part.value]),
+    format
+      .formatToParts(new Date(typeof instant === "string" ? parseInstant(instant) : instant))
+      .map((part) => [part.type, part.value]),
   );
   return {
     year: parts.year ?? "",

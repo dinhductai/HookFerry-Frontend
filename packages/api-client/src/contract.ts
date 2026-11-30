@@ -47,13 +47,22 @@ export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 
 export const uuid = matching(UUID_PATTERN, "a UUID");
 
+/**
+ * Milliseconds since the epoch for an ISO-8601 UTC instant as the backend writes it, with up to nine fraction digits
+ * (2026-11-30T10:00:00.123456Z). ECMAScript defines Date parsing only for millisecond precision, so the fraction is
+ * cut to three digits first; NaN if the text is no valid instant.
+ */
+export function parseInstant(instant: string): number {
+  return Date.parse(instant.replace(/(\.\d{3})\d+Z$/, "$1Z"));
+}
+
 /** An ISO-8601 instant in UTC, such as 2026-11-30T10:00:00.123456Z, which is how the backend writes times. */
 export const timestamp: Validator<string> = (value, path) => {
   const text = matching(
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/,
     "an ISO-8601 UTC timestamp",
   )(value, path);
-  if (Number.isNaN(Date.parse(text))) {
+  if (Number.isNaN(parseInstant(text))) {
     throw new ContractViolation(path, "a valid timestamp");
   }
   return text;

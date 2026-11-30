@@ -45,6 +45,10 @@ jobs:
       - name: Type-check
         run: pnpm typecheck
 
+      # The committed API types must be what the committed OpenAPI snapshot generates. No backend is needed.
+      - name: Check generated API types
+        run: pnpm check:api-types
+
       - name: Test
         run: pnpm test
 

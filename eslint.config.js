@@ -22,6 +22,31 @@ export default defineConfig(
       // buttonVariants is exported next to Button, as shadcn/ui components that style links with it expect.
       "react-refresh/only-export-components": ["warn", { allowExportNames: ["buttonVariants"] }],
       "@typescript-eslint/no-explicit-any": "error",
+      // Webhook and API data are untrusted and render as text only (security skill): no HTML from strings, no code
+      // from strings.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: "Render untrusted data as text: never use dangerouslySetInnerHTML.",
+        },
+        {
+          selector:
+            "AssignmentExpression > MemberExpression.left[property.name=/^(innerHTML|outerHTML)$/]",
+          message: "Never write HTML from a string: render text nodes.",
+        },
+        {
+          selector: "CallExpression[callee.property.name='insertAdjacentHTML']",
+          message: "Never write HTML from a string: render text nodes.",
+        },
+        {
+          selector:
+            "CallExpression[callee.object.name='document'][callee.property.name=/^(write|writeln)$/]",
+          message: "Never write HTML from a string: render text nodes.",
+        },
+      ],
+      "no-eval": "error",
+      "no-new-func": "error",
     },
   },
   {

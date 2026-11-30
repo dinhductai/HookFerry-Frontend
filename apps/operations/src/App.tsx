@@ -1,8 +1,8 @@
-import { Button } from "@hookferry/ui";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link, Route, Routes, useParams } from "react-router";
+import { Link, Route, Routes } from "react-router";
 import type { MiniAppProps } from "./contract";
+import { EventDetailPage } from "./events/EventDetailPage";
 import { EventListPage } from "./events/EventListPage";
 import { createOperationsQueryClient } from "./queryClient";
 import "./index.css";
@@ -32,25 +32,11 @@ export default function App({ basePath, onUnauthorized }: MiniAppProps) {
       <div data-mini-app="operations" className="flex flex-col gap-6">
         <Routes>
           <Route index element={<EventListPage />} />
-          <Route path="events/:eventId" element={<EventPage />} />
+          <Route path="events/:eventId" element={<EventDetailPage />} />
           <Route path="*" element={<NotFound basePath={basePath} />} />
         </Routes>
       </div>
     </QueryClientProvider>
-  );
-}
-
-function EventPage() {
-  const { eventId } = useParams();
-  return (
-    <>
-      <h1 className="text-2xl font-semibold tracking-tight">Event {eventId}</h1>
-      <div>
-        <Button asChild variant="outline">
-          <Link to="..">Back to events</Link>
-        </Button>
-      </div>
-    </>
   );
 }
 

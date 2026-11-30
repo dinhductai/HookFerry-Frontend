@@ -1,0 +1,512 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import App from "../App";
+import { json, problem, requestedPaths, sequence, stubApi } from "../test/api";
+import {
+  attempt,
+  detail,
+  EVENT_ID,
+  OTHER_EVENT_ID,
+  run,
+  SECOND_RUN_ID,
+  summary,
+} from "../test/fixtures";
+import { renderOperationsAt } from "../test/render";
+
+const DETAIL_PATH = `/operations/events/${EVENT_ID}`;
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function section(name: string) {
+  return screen.getByRole("region", { name });
+}
+
+/** The dd that follows a dt in the overview. */
+function field(label: string) {
+  const term = within(section("Overview")).getByText(label, { selector: "dt" });
+  const value = term.nextElementSibling;
+  if (!value) throw new Error(`no value for ${label}`);
+  return value;
+}
+
+describe("Event detail: the event", () => {
+  it("asks for the event by its ID and shows its overview", async () => {
+    const fetchMock = stubApi(() => json(detail()));
+
+    renderOperationsAt(DETAIL_PATH);
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(`Event ${EVENT_ID}`);
+    await screen.findByRole("region", { name: "Overview" });
+    expect(requestedPaths(fetchMock)).toEqual([`/api/delivery/events/${EVENT_ID}`]);
+    expect(field("Event ID")).toHaveTextContent(EVENT_ID);
+    expect(field("Endpoint")).toHaveTextContent("demo-echo7d1e5a20");
+    expect(field("Received")).toHaveTextContent("2026-11-30T07:32:07.123456Z");
+    expect(field("Correlation ID")).toHaveTextContent("b6f1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+    expect(field("Source IP")).toHaveTextContent("172.18.0.1");
+    expect(field("Content type")).toHaveTextContent("application/json");
+    expect(field("Body size")).toHaveTextContent("37 bytes");
+    expect(field("Delivery")).toHaveTextContent("Succeeded1 run · 1 attempt");
+    expect(field("Latest response")).toHaveTextContent("HTTP 200attempt 1 · 212 ms");
+    expect(field("Body SHA-256")).toHaveTextContent(
+      "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    );
+  });
+
+  it("says what is unknown instead of inventing it", async () => {
+    stubApi(() =>
+      json(detail({ endpointName: null, sourceIp: null, contentType: null, runs: [] })),
+    );
+
+    renderOperationsAt(DETAIL_PATH);
+
+    await screen.findByRole("region", { name: "Overview" });
+    expect(field("Endpoint")).toHaveTextContent("Name unknown");
+    expect(field("Source IP")).toHaveTextContent("Unknown");
+    expect(field("Content type")).toHaveTextContent("None sent");
+    expect(field("Delivery")).toHaveTextContent("No run0 runs · 0 attempts");
+    expect(field("Latest response")).toHaveTextContent("No attempt yet");
+    expect(screen.getByText("No delivery run is recorded for this event yet.")).toBeInTheDocument();
+  });
+
+  it("shows the request's header lines in order, duplicates kept and masked values as received", async () => {
+    stubApi(() => json(detail()));
+
+    renderOperationsAt(DETAIL_PATH);
+
+    const table = await screen.findByRole("table", { name: "Request headers" });
+    const lines = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) =>
+        within(row)
+          .getAllByRole("cell")
+          .map((cell) => cell.textContent),
+      );
+    expect(lines).toEqual([
+      ["Host", "127.0.0.1:8091"],
+      ["Authorization", "Bearer ***"],
+      ["Via", "1.1 proxy-a"],
+      ["Via", "1.1 proxy-b"],
+    ]);
+    expect(screen.queryByRole("button", { name: /reveal|show value/i })).toBeNull();
+  });
+
+  it.each([
+    ["source=github&token=***&page=2", "source=github&token=***&page=2"],
+    [null, "No query string."],
+    ["", "An empty query string."],
+    ["***", "Masked whole: it could not be checked safely for secrets."],
+  ])("keeps the query string %j apart from the others", async (queryString, text) => {
+    stubApi(() => json(detail({ queryString })));
+
+    renderOperationsAt(DETAIL_PATH);
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+});
+
+describe("Event detail: bodies", () => {
+  it("shows a UTF-8 body as literal text, so a script in it never runs", async () => {
+    const alert = vi.fn();
+    vi.stubGlobal("alert", alert);
+    stubApi(() =>
+      json(
+        detail({
+          body: {
+            encoding: "utf-8",
+            data: '{"title":"<script>alert(1)</script><img src=x onerror=alert(2)>"}',
+            size: 67,
+          },
+        }),
+      ),
+    );
+
+    const { container } = renderOperationsAt(DETAIL_PATH);
+
+    const body = await screen.findByRole("region", { name: "request body" });
+    expect(body.textContent).toBe(
+      '{"title":"<script>alert(1)</script><img src=x onerror=alert(2)>"}',
+    );
+    expect(container.querySelector("script, img, iframe")).toBeNull();
+    expect(alert).not.toHaveBeenCalled();
+    const request = screen.getByRole("region", { name: /^Request/ });
+    expect(within(request).getByText("UTF-8 text")).toBeInTheDocument();
+    expect(within(request).getByText("shown exactly as stored · not masked")).toBeInTheDocument();
+  });
+
+  it("shows a Base64 body as its Base64 text with the size of the stored bytes, decoding nothing", async () => {
+    const png =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    stubApi(() =>
+      json(detail({ contentType: "image/png", body: { encoding: "base64", data: png, size: 70 } })),
+    );
+
+    const { container } = renderOperationsAt(DETAIL_PATH);
+
+    expect((await screen.findByRole("region", { name: "request body" })).textContent).toBe(png);
+    expect(screen.getByText("Base64")).toBeInTheDocument();
+    expect(screen.getByText("70 bytes stored")).toBeInTheDocument();
+    expect(screen.getByText("not decoded or rendered")).toBeInTheDocument();
+    expect(container.querySelector("img, object, embed")).toBeNull();
+  });
+
+  it("says when a body is empty", async () => {
+    stubApi(() => json(detail({ body: { encoding: "utf-8", data: "", size: 0 } })));
+
+    renderOperationsAt(DETAIL_PATH);
+
+    expect(await screen.findByText("Empty: 0 bytes.")).toBeInTheDocument();
+  });
+
+  it("shows the start of a very large body, says so, and shows all of it on request", async () => {
+    const data = "x".repeat(70_000);
+    stubApi(() => json(detail({ body: { encoding: "utf-8", data, size: 70_000 } })));
+
+    renderOperationsAt(DETAIL_PATH);
+
+    const body = await screen.findByRole("region", { name: "request body" });
+    expect(body.textContent).toHaveLength(65_536);
+    expect(screen.getByText("Showing the first 65,536 of 70,000 characters.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy all" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show all 70,000 characters" }));
+
+    expect(section("request body").textContent).toHaveLength(70_000);
+  });
+});
+
+describe("Event detail: delivery history", () => {
+  const history = detail({
+    runs: [
+      run({
+        runId: SECOND_RUN_ID,
+        kind: "REPLAY",
+        status: "IN_PROGRESS",
+        finishedAt: null,
+        attemptCount: 1,
+        attempts: [
+          attempt({
+            finishedAt: null,
+            outcome: null,
+            statusCode: null,
+            durationMillis: null,
+            responseHeaders: null,
+            responseExcerpt: null,
+          }),
+        ],
+      }),
+      run({
+        status: "FAILED",
+        attemptCount: 4,
+        attempts: [
+          attempt({
+            outcome: "INTERRUPTED",
+            statusCode: null,
+            durationMillis: null,
+            errorDetail: "LEASE_EXPIRED",
+            responseHeaders: null,
+            responseExcerpt: null,
+          }),
+          attempt({
+            attemptNumber: 2,
+            outcome: "HTTP_ERROR",
+            statusCode: 500,
+            durationMillis: 38,
+            responseExcerpt: { encoding: "utf-8", data: "", size: 0 },
+          }),
+          attempt({
+            attemptNumber: 3,
+            outcome: "TIMEOUT",
+            statusCode: null,
+            durationMillis: 10_000,
+            errorDetail: "RESPONSE_TIMEOUT",
+            responseHeaders: null,
+            responseExcerpt: null,
+          }),
+          attempt({
+            attemptNumber: 4,
+            outcome: "BLOCKED",
+            statusCode: null,
+            durationMillis: null,
+            errorDetail: "HOST_NOT_ALLOWED",
+            responseHeaders: null,
+            responseExcerpt: null,
+          }),
+        ],
+      }),
+    ],
+  });
+
+  it("lists every run in the backend's order, each with its attempts in order", async () => {
+    stubApi(() => json(history));
+
+    renderOperationsAt(DETAIL_PATH);
+
+    const runs = await screen.findAllByRole("heading", { level: 3, name: /^Run / });
+    expect(runs.map((heading) => heading.textContent)).toEqual(["Run f1e2d3c4", "Run 7a2b91c4"]);
+    const failedRun = section("Run 7a2b91c4");
+    expect(
+      within(failedRun)
+        .getAllByRole("heading", { level: 4 })
+        .map((h) => h.textContent),
+    ).toEqual(["Attempt 1", "Attempt 2", "Attempt 3", "Attempt 4"]);
+    expect(within(failedRun).getByText("4 attempts")).toBeInTheDocument();
+    expect(within(failedRun).getByText("Failed")).toBeInTheDocument();
+    expect(within(section("Run f1e2d3c4")).getByText("REPLAY")).toBeInTheDocument();
+  });
+
+  it("tells interrupted, failed and in-flight attempts apart, with codes and durations as received", async () => {
+    stubApi(() => json(history));
+
+    renderOperationsAt(DETAIL_PATH);
+
+    const attempts = (await screen.findAllByRole("listitem")).map((item) => item.textContent);
+    expect(attempts[0]).toMatch(/^Attempt 1In flightStarted .*Not finishedNo response yet$/);
+    expect(attempts[1]).toMatch(
+      /^Attempt 1InterruptedLEASE_EXPIREDStarted .*Finished .*Duration not recordedNo response received$/,
+    );
+    expect(attempts[2]).toMatch(
+      /^Attempt 2HTTP errorHTTP 50038 msStarted .*Response headers.*Response body/,
+    );
+    expect(attempts[3]).toMatch(
+      /^Attempt 3Timed out10\.0 sRESPONSE_TIMEOUTStarted .*No response received$/,
+    );
+    expect(attempts[4]).toMatch(
+      /^Attempt 4BlockedHOST_NOT_ALLOWEDStarted .*Duration not recordedNo response received$/,
+    );
+  });
+
+  it("keeps an empty response body apart from no response", async () => {
+    stubApi(() => json(history));
+
+    renderOperationsAt(DETAIL_PATH);
+
+    const second = (await screen.findAllByRole("listitem"))[2];
+    if (!second) throw new Error("no attempt 2");
+    fireEvent.click(within(second).getByText("Response body"));
+    expect(within(second).getByText("Empty: 0 bytes.")).toBeInTheDocument();
+    expect(screen.getAllByText("No response received")).toHaveLength(3);
+  });
+
+  it("shows response headers as masked lines under each attempt", async () => {
+    stubApi(() => json(detail()));
+
+    renderOperationsAt(DETAIL_PATH);
+
+    const table = await screen.findByRole("table", {
+      name: "Response headers of attempt 1",
+      hidden: true,
+    });
+    expect(within(table).getByText("Set-Cookie").nextElementSibling).toHaveTextContent("***");
+  });
+
+  it("never shows a destination", async () => {
+    stubApi(() =>
+      json({ ...detail(), destination: "https://user:test-only-secret@example.com/hook" }),
+    );
+
+    renderOperationsAt(DETAIL_PATH);
+
+    await screen.findByRole("region", { name: "Overview" });
+    expect(document.body).not.toHaveTextContent("test-only-secret");
+    expect(document.body).not.toHaveTextContent("example.com");
+  });
+});
+
+describe("Event detail: polling", () => {
+  it("refreshes every 2 seconds while the run is unfinished and stops once it has finished", async () => {
+    const inProgress = detail({
+      runs: [
+        run({
+          status: "IN_PROGRESS",
+          finishedAt: null,
+          attempts: [
+            attempt({
+              finishedAt: null,
+              outcome: null,
+              statusCode: null,
+              durationMillis: null,
+              responseHeaders: null,
+              responseExcerpt: null,
+            }),
+          ],
+        }),
+      ],
+    });
+    const fetchMock = stubApi(
+      sequence(
+        () => json(inProgress),
+        () => json(detail()),
+      ),
+    );
+    renderOperationsAt(DETAIL_PATH);
+
+    expect(
+      await screen.findByText(/^Delivery unfinished · refreshing every 2 s/),
+    ).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+
+    expect(await screen.findByText(/^Delivery finished · not refreshing/)).toBeInTheDocument();
+    expect(screen.getByText("Delivery succeeded")).toHaveAttribute("role", "status");
+    const callsWhenFinished = fetchMock.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(fetchMock.mock.calls.length).toBe(callsWhenFinished);
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBe(callsWhenFinished + 1);
+    });
+  });
+
+  it("never shows the previous event's detail under another ID, and cancels the previous request", async () => {
+    let releaseOther: (() => void) | undefined;
+    const fetchMock = stubApi((path) =>
+      path.endsWith(OTHER_EVENT_ID)
+        ? new Promise((resolve) => {
+            releaseOther = () => {
+              resolve(json(detail({ eventId: OTHER_EVENT_ID, endpointName: "endpoint-b" })));
+            };
+          })
+        : json(detail({ endpointName: "endpoint-a" })),
+    );
+    render(
+      <MemoryRouter initialEntries={[DETAIL_PATH]}>
+        <Link to={`/operations/events/${OTHER_EVENT_ID}`}>Go to the other event</Link>
+        <Routes>
+          <Route
+            path="/operations/*"
+            element={
+              <App
+                contractVersion={1}
+                basePath="/operations"
+                session={{ username: "t", roles: [] }}
+                onUnauthorized={vi.fn()}
+                telemetry={{}}
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("endpoint-a", { selector: "b" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: "Go to the other event" }));
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(OTHER_EVENT_ID);
+    expect(screen.queryByText("endpoint-a")).toBeNull();
+    await waitFor(() => {
+      expect(releaseOther).toBeDefined();
+    });
+    act(() => {
+      releaseOther?.();
+    });
+    expect(await screen.findByText("endpoint-b", { selector: "b" })).toBeInTheDocument();
+    expect(requestedPaths(fetchMock)).toEqual([
+      `/api/delivery/events/${EVENT_ID}`,
+      `/api/delivery/events/${OTHER_EVENT_ID}`,
+    ]);
+  });
+
+  it("aborts an unfinished request when the user leaves the event", async () => {
+    const fetchMock = stubApi((path) =>
+      path.includes("?limit=")
+        ? json({ events: [summary()] })
+        : new Promise<Response>(() => undefined),
+    );
+    renderOperationsAt(DETAIL_PATH);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledOnce();
+    });
+    const signal = fetchMock.mock.calls[0]?.[1]?.signal;
+
+    fireEvent.click(screen.getByRole("link", { name: "Events" }));
+
+    await screen.findByRole("heading", { level: 1, name: "Events" });
+    expect(signal?.aborted).toBe(true);
+  });
+});
+
+describe("Event detail: errors and navigation", () => {
+  it("shows an unknown event as not found, with its correlation ID and a way back, without retrying", async () => {
+    const fetchMock = stubApi(() =>
+      problem(404, "event-not-found", "No event with this ID is stored.", "corr-404"),
+    );
+
+    renderOperationsAt(DETAIL_PATH);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Event not found");
+    expect(alert).toHaveTextContent("No event with this ID is stored.");
+    expect(alert).toHaveTextContent("urn:hookferry:problem:event-not-found");
+    expect(alert).toHaveTextContent("Correlation ID corr-404");
+    expect(within(alert).getByRole("link", { name: "Back to events" })).toHaveAttribute(
+      "href",
+      "/operations",
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("refuses an ID that is not a UUID without asking the API", () => {
+    const fetchMock = stubApi(() => json(detail()));
+
+    renderOperationsAt("/operations/events/123");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("This isn't a valid event ID");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the API's 400 as an invalid ID", async () => {
+    stubApi(() => problem(400, "invalid-event-id", "The event ID must be a UUID."));
+
+    renderOperationsAt(DETAIL_PATH);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This isn't a valid event ID");
+    expect(alert).toHaveTextContent("HTTP 400 · urn:hookferry:problem:invalid-event-id");
+  });
+
+  it("offers Try again after a server error", async () => {
+    stubApi(
+      sequence(
+        () => problem(500, "internal-server-error", "The server could not answer."),
+        () => problem(500, "internal-server-error", "The server could not answer."),
+        () => problem(500, "internal-server-error", "The server could not answer."),
+        () => json(detail()),
+      ),
+    );
+    renderOperationsAt(DETAIL_PATH);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load this event");
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("region", { name: "Overview" })).toBeInTheDocument();
+  });
+
+  it("moves focus to the event's heading when opened from the list", async () => {
+    stubApi((path) => (path.includes("?limit=") ? json({ events: [summary()] }) : json(detail())));
+    renderOperationsAt("/operations");
+
+    fireEvent.click(await screen.findByRole("link", { name: EVENT_ID }));
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+});

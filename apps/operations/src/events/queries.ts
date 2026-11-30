@@ -7,7 +7,7 @@ import {
   type ApiResult,
   type EventDetail,
 } from "@hookferry/api-client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isRunFinished } from "./status";
 
 /** Both screens refresh every 2 seconds while there is something to see change (S12 card). */
@@ -67,18 +67,27 @@ export function detailPolling(event: EventDetail, answers: number): DetailPollin
   return event.runs.every((run) => isRunFinished(run.status)) ? "finished" : "polling";
 }
 
-/** One event with its runs and attempts, refreshed every 2 seconds while its delivery is unfinished. */
+/**
+ * One event with its runs and attempts, refreshed every 2 seconds while its delivery is unfinished. Returns the query
+ * and whether it is still polling ("polling", "finished" or "no-run"; undefined before the first answer).
+ */
 export function useEventDetail(eventId: string) {
-  return useQuery({
-    queryKey: eventQueryKeys.detail(eventId),
+  const queryClient = useQueryClient();
+  const queryKey = eventQueryKeys.detail(eventId);
+  const query = useQuery({
+    queryKey,
     queryFn: async ({ signal }) => unwrap(await getEvent(eventId, { signal })),
     gcTime: DETAIL_CACHE_MILLIS,
-    refetchInterval: (query) => {
-      const { data, error, dataUpdateCount } = query.state;
+    refetchInterval: (current) => {
+      const { data, error, dataUpdateCount } = current.state;
       if (!data || isPermanentFailure(error)) {
         return false;
       }
       return detailPolling(data, dataUpdateCount) === "polling" ? POLL_INTERVAL_MILLIS : false;
     },
   });
+  // The number of answers so far lives on the cached query, not on the result.
+  const answers = queryClient.getQueryState(queryKey)?.dataUpdateCount ?? 0;
+  const polling = query.data ? detailPolling(query.data, answers) : undefined;
+  return { query, polling };
 }

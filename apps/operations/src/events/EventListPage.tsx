@@ -24,6 +24,9 @@ export function EventListPage() {
   let live: { state: LiveState; text: string };
   if (refreshFailed) {
     live = { state: "stale", text: stopped ? "not refreshing" : "retrying every 2 s" };
+  } else if (stopped) {
+    // No list to show and nothing to wait for, such as after a 401 or 403.
+    live = { state: "idle", text: "Not refreshing" };
   } else if (paused) {
     live = { state: "paused", text: "Paused" };
   } else {
@@ -111,11 +114,11 @@ export function EventListPage() {
   );
 }
 
-/** A failed refresh beside the data still shown: it says how old that data is. Sign-in and permission stay as is. */
+/**
+ * A failed refresh beside the data still shown, such as a 5xx or a lost connection: it says how old that data is. A 401
+ * or 403 never gets here, because it takes the data away (queryClient.ts).
+ */
 function refreshFailureView(view: ErrorView, updatedAt: number, stopped: boolean): ErrorView {
-  if (view.status === "HTTP 401" || view.status === "HTTP 403") {
-    return view;
-  }
   return {
     ...view,
     title: "Couldn't refresh events",

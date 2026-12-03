@@ -497,6 +497,144 @@ describe("Event detail: refreshes nobody asked for", () => {
   });
 });
 
+describe("Event detail: refused after loading", () => {
+  const MARKER = "synthetic-sensitive-marker";
+  const BODY = `{"secret":"${MARKER}-body"}`;
+  /** An unfinished event, so it polls, with markers in every part that holds webhook data. */
+  const sensitive = () =>
+    detail({
+      endpointName: `${MARKER}-endpoint`,
+      headers: [{ name: "X-Synthetic", value: `${MARKER}-header` }],
+      queryString: `q=${MARKER}-query`,
+      body: { encoding: "utf-8", data: BODY, size: BODY.length },
+      runs: [run({ status: "QUEUED", finishedAt: null, attemptCount: 0, attempts: [] })],
+    });
+
+  function renderWithLinks(onUnauthorized = vi.fn()) {
+    render(
+      <MemoryRouter initialEntries={["/operations"]}>
+        <nav>
+          <Link to="/operations">All events</Link> <Link to={DETAIL_PATH}>This event</Link>
+        </nav>
+        <Routes>
+          <Route
+            path="/operations/*"
+            element={
+              <App
+                contractVersion={1}
+                basePath="/operations"
+                session={{ username: "t", roles: [] }}
+                onUnauthorized={onUnauthorized}
+                telemetry={{}}
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    return onUnauthorized;
+  }
+
+  it.each([
+    [401, "Sign-in required"],
+    [403, "You don't have permission"],
+  ])(
+    "takes the event off the screen when a refresh gets a %i, and keeps the refusal",
+    async (status, title) => {
+      const fetchMock = stubApi(
+        sequence(
+          () => json(sensitive()),
+          () => problem(status, "denied", "Denied"),
+        ),
+      );
+      const { onUnauthorized } = renderOperationsAt(DETAIL_PATH);
+      expect(await screen.findByText(`${MARKER}-endpoint`, { selector: "b" })).toBeInTheDocument();
+      expect(document.body).toHaveTextContent(`${MARKER}-body`);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+
+      expect(document.body).not.toHaveTextContent(MARKER);
+      expect(screen.queryByRole("region", { name: "Overview" })).toBeNull();
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveTextContent(title);
+      expect(within(alert).getByRole("link", { name: "Back to events" })).toBeInTheDocument();
+      expect(onUnauthorized).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("alert")).toHaveTextContent(title);
+    },
+  );
+
+  it.each([401, 403])(
+    "never shows denied data again when the user comes back to a screen after a %i",
+    async (status) => {
+      let answer: "allow" | "refuse" | "hang" = "allow";
+      const fetchMock = stubApi((path) => {
+        if (answer === "refuse") return problem(status, "denied", "Denied");
+        if (answer === "hang") return new Promise<Response>(() => undefined);
+        return path.includes("?limit=")
+          ? json({ events: [summary({ endpointName: `${MARKER}-list` })] })
+          : json(sensitive());
+      });
+      const onUnauthorized = renderWithLinks();
+      await screen.findByText(`${MARKER}-list`);
+      fireEvent.click(screen.getByRole("link", { name: "This event" }));
+      await screen.findByText(`${MARKER}-endpoint`, { selector: "b" });
+      fireEvent.click(screen.getByRole("link", { name: "All events" }));
+      await screen.findByText(`${MARKER}-list`);
+
+      // The list's next poll is refused: what Operations holds is now denied, the event's detail included.
+      answer = "refuse";
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      await waitFor(() => {
+        expect(document.body).not.toHaveTextContent(MARKER);
+      });
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+
+      // Back to the event, then to the list, while the API has not answered yet.
+      answer = "hang";
+      const callsBefore = fetchMock.mock.calls.length;
+      fireEvent.click(screen.getByRole("link", { name: "This event" }));
+      expect(screen.getByText("Loading the event")).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(MARKER);
+      fireEvent.click(screen.getByRole("link", { name: "All events" }));
+      expect(screen.getByRole("table", { name: "Loading events" })).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(MARKER);
+      await waitFor(() => {
+        expect(fetchMock.mock.calls.length).toBe(callsBefore + 2);
+      });
+      expect(onUnauthorized).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+    },
+  );
+
+  it.each([
+    ["a 5xx", () => problem(503, "storage-unavailable", "Delivery's database is not reachable.")],
+    ["no answer", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("keeps the event on screen when a refresh gets %s", async (_, failure) => {
+    stubApi(sequence(() => json(sensitive()), failure));
+    renderOperationsAt(DETAIL_PATH);
+    await screen.findByText(`${MARKER}-endpoint`, { selector: "b" });
+
+    // The next poll, then its two retries (500 ms and 1 s apart).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000 + 500 + 1000 + 100);
+    });
+
+    expect(await screen.findByText("Couldn't refresh this event")).toBeInTheDocument();
+    expect(screen.getByText(`${MARKER}-endpoint`, { selector: "b" })).toBeInTheDocument();
+  });
+});
+
 describe("Event detail: errors and navigation", () => {
   it("shows an unknown event as not found, with its correlation ID and a way back, without retrying", async () => {
     const fetchMock = stubApi(() =>

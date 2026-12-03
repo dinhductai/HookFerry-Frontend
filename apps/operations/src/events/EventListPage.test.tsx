@@ -379,6 +379,68 @@ describe("Events list: refreshes nobody asked for", () => {
   });
 });
 
+describe("Events list: refused after loading", () => {
+  const MARKER = "synthetic-sensitive-marker";
+
+  it.each([
+    [401, "Sign-in required"],
+    [403, "You don't have permission to view events"],
+  ])(
+    "takes the events off the screen when a refresh gets a %i, and keeps the refusal",
+    async (status, title) => {
+      const fetchMock = stubApi(
+        sequence(
+          () =>
+            json({ events: [summary({ endpointName: MARKER, contentType: `${MARKER}/type` })] }),
+          () => problem(status, "denied", "Denied"),
+        ),
+      );
+      const { onUnauthorized } = renderOperationsAt("/operations");
+      expect(await screen.findByText(MARKER)).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+
+      expect(document.body).not.toHaveTextContent(MARKER);
+      expect(screen.queryByRole("table")).toBeNull();
+      expect(screen.getByRole("alert")).toHaveTextContent(title);
+      expect(screen.getByText(/^Not refreshing/)).toBeInTheDocument();
+      expect(screen.queryByText(/^Live/)).toBeNull();
+      expect(onUnauthorized).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+
+      // No request follows by itself, and the refusal stays on screen.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("alert")).toHaveTextContent(title);
+    },
+  );
+
+  it("keeps the last list on screen when a refresh gets a 5xx", async () => {
+    stubApi(
+      sequence(
+        () => json({ events: [summary()] }),
+        () => problem(503, "storage-unavailable", "Delivery's database is not reachable."),
+      ),
+    );
+    renderOperationsAt("/operations");
+    await screen.findByRole("link", { name: EVENT_ID });
+
+    // The next poll, then its two retries (500 ms and 1 s apart).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000 + 500 + 1000 + 100);
+    });
+
+    expect(await screen.findByText("Couldn't refresh events")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: EVENT_ID })).toBeInTheDocument();
+  });
+});
+
 describe("Events list: errors", () => {
   it("shows a failed first load with the Problem detail, type and correlation ID, and tries again", async () => {
     const fetchMock = stubApi(

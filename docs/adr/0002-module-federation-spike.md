@@ -1,6 +1,7 @@
 # 0002. Compose Mini Apps at runtime with @module-federation/vite
 
 - **Status:** Accepted on 2026-11-29, after the owner's independent review of commit `5b36c45`, which approved the architecture, stack and independent deployment. The review's three fixes, R1 to R3, are applied. All ten spike criteria pass; criterion 6 passes for standalone development only (L1, accepted for S11).
+- **Update, 2026-12-04 (S13):** `spike/` is removed. HookFerry-Backend's Nginx edge (its ADR 0005) replaces it and passed acceptance with these images: it serves `/` from the Shell and `/apps/operations/` from Operations, and adds the Content-Security-Policy and the other security headers (F4). CI builds and smoke-tests both images (F3). The spike's files stay in the history, as merged in `a2737a0`; the reproduction steps under Verification need that commit. A spike stack still running stops with `docker compose -p hookferry-spike down`, which needs no Compose file; its images are `hookferry-shell:spike`, `hookferry-operations:spike` and `hookferry-operations:canary`.
 - **Date:** 2026-11-29
 - **Deciders:** project owner
 - **Related:** S11 (implementation plan), architecture decision B9 and risk R7, ADR template 0000
@@ -34,7 +35,7 @@ Keep runtime Module Federation with `@module-federation/vite` as the composition
   - Hashed assets are `immutable` only on a successful response (200, 206 or 304). A 404 or any other failure gets `no-store` (R1).
   - The Shell sends unknown paths to `index.html`, for deep links. A missing `/config/` file is a 404, not the page.
   - The build context excludes `.env`, `.env.*`, `.npmrc`, `.netrc`, private keys and certificates at any depth (R2).
-- **Spike edge:** `spike/compose.yml` adds a throwaway edge that serves `/` from the Shell and `/apps/operations/` from Operations on `127.0.0.1:8080`. S13's Nginx edge replaces it.
+- **Spike edge:** `spike/compose.yml` adds a throwaway edge that serves `/` from the Shell and `/apps/operations/` from Operations on `127.0.0.1:8080`. S13's Nginx edge replaced it, and it was removed.
   - Every service has a health check that fetches what it must serve: the Shell its page and `remotes.json`, a remote its `remoteEntry.js`, the edge the Shell through itself.
   - The edge starts only once the Shell and Operations are healthy, so `docker compose up --wait` returns only when the stack can serve (R3).
   - A stopped Mini App does not make the edge unhealthy: it shows its fallback instead.
@@ -125,7 +126,7 @@ Before R1, both missing hashed assets above answered 404 with `public, max-age=3
   - The Operations image also serves its standalone `index.html`.
 - **W1: install step in the images.** `pnpm install --offline` after `pnpm fetch` fails with pnpm 12, because its lockfile supply-chain check needs registry metadata that `pnpm fetch` does not cache. The Dockerfiles use `--prefer-offline`: packages come from the cached layer, and only metadata is fetched.
 - **W2: Compose may not recreate a rebuilt container.** With Docker Compose 2.38.1, `up -d --build` twice rebuilt an image but left the running container on the previous one. The verification commands therefore use `--force-recreate`, and the container's image ID is checked against the tag.
-- **D1: `spike/` is committed so the checks can be repeated.** It is throwaway: S13's edge replaces it.
+- **D1: `spike/` is committed so the checks can be repeated.** It is throwaway: S13's edge replaced it, and S13 removed it (`a2737a0` has it).
 
 ## Consequences
 
@@ -141,12 +142,12 @@ Before R1, both missing hashed assets above answered 404 with `public, max-age=3
 | F2 | Federated development mode: the Shell and the Mini Apps' dev servers composed with hot reload (L1). The options are under L1 | Before or during S12 |
 | F1 | One shared contract for `MiniAppProps` instead of two copies (L4). Proposal: a type-only `packages/mini-app-contract`, or federation type generation once P5 allows it | Before the next Mini App: Management, M1-5 |
 | F5 | Verify Retry recovery (criterion 7) in Firefox and in Safari/WebKit; add a cache-busting entry query on retries if one of them keeps failed module imports (L5) | Before the first public release, at the M4 release check |
-| F3 | Build both images in CI | With S13, when the images join the deployment |
-| F4 | The real edge with the Content-Security-Policy and security headers | S13 |
+| F3 | Build both images in CI | Done in S13: the `images` job runs `scripts/smoke-test-images.sh` |
+| F4 | The real edge with the Content-Security-Policy and security headers | Done in S13, in HookFerry-Backend (its ADR 0005) |
 
 ## Verification
 
-From the repository root of HookFerry-Frontend, with Docker Desktop running and port 8080 free:
+From the repository root of HookFerry-Frontend at commit `a2737a0` (S13 removed `spike/`), with Docker Desktop running and port 8080 free:
 
 ```bash
 pnpm install --frozen-lockfile

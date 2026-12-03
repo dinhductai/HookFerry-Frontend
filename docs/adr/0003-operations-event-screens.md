@@ -1,6 +1,6 @@
 # 0003. Build the Operations event screens on a per-app QueryClient, checked responses and text-only rendering
 
-- **Status:** Proposed
+- **Status:** Accepted on 2026-12-03, after the owner's independent review of commit `931bbd6`, which found both review findings resolved within S12's scope. The acceptance added the M1-4 requirements under Consequences.
 - **Date:** 2026-11-30; revised 2026-12-03 after the independent review at `97b6188` (refreshes on focus and reconnect, and data after a 401 or 403)
 - **Deciders:** project owner
 - **Related:** S12 (implementation plan), the S12 design review (30 Nov 2026), ADR 0002 (Module Federation), HookFerry-Backend S9 (Delivery query API) and TD-23
@@ -87,6 +87,11 @@ Facts that shaped them:
   - **Polling and timing.** The list's own polling adds up to 2 s to "webhook to visible"; S12 measured 0.76 to 1.71 s on a quiet machine, which is not a guarantee.
   - **Contract updates.** When the backend changes the contract, run `update:openapi` and `generate:types`. CI checks only snapshot-to-types, not snapshot-to-backend.
   - **Standalone deep links.** Operations' standalone production build cannot serve deep links (its asset URLs are relative, for federation); develop standalone with `vite dev`.
+  - **Required for M1-4: protected data follows the session.** The owner set these requirements when accepting this ADR (3 Dec 2026). S12 does not build them: nothing refuses a request before sign-in exists. With real sessions, forgetting data after a 401 or 403 is not enough:
+    1. **Session-scoped cache invalidation.** Cached data belongs to one session. When the session ends or changes (sign-out, expiry, another user signing in), every Mini App drops its data, even if none of its own requests was refused. Today each Mini App's client forgets only after its own 401 or 403.
+    2. **Cancel concurrent protected requests.** After a 401, a 403 or a session change, every request in flight for protected data is aborted. Today removing a query aborts its request, so only queries no screen shows are cancelled; a screen still shown keeps its request. In S12 that request can only be the refused one, because Operations shows one screen at a time. That will not hold with more screens or Mini Apps.
+    3. **No late response restores protected data.** An answer to a request that started before the refusal or the session change is discarded, even if it succeeds, so it cannot put denied data back in the cache or on screen.
+    - M1-4 proposes the design and tests each case: a session change with requests in flight, a late success after a refusal, and two Mini Apps.
   - **Still open:** F2 (federated hot-reload development) and the server-side timeouts (TD-23).
 
 ## Verification

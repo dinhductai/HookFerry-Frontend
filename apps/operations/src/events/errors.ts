@@ -69,7 +69,7 @@ export function describeError(error: unknown, subject: "events" | "event"): Erro
   }
   if (status === 403) {
     return {
-      title: `You don't have permission to view ${subject}`,
+      title: `You don't have permission to view ${what}`,
       message: "Ask an administrator for access.",
       ...facts,
       retryable: false,

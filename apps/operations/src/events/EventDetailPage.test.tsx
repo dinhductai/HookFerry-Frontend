@@ -537,7 +537,7 @@ describe("Event detail: refused after loading", () => {
 
   it.each([
     [401, "Sign-in required"],
-    [403, "You don't have permission"],
+    [403, "You don't have permission to view this event"],
   ])(
     "takes the event off the screen when a refresh gets a %i, and keeps the refusal",
     async (status, title) => {

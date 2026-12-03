@@ -54,3 +54,18 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  # The images HookFerry-Backend's Compose file runs behind its edge (S13, F3). Built and checked here under the same
+  # hardening; nothing is pushed. Docker is already on the runner.
+  images:
+    name: Build and smoke-test the container images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and smoke-test the Shell and Operations images
+        run: sh scripts/smoke-test-images.sh

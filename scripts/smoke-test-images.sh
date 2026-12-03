@@ -2,22 +2,56 @@
 # Builds the Shell and Operations images and checks each one under the hardening HookFerry-Backend's Compose file
 # applies: user 101, a read-only root with a small /tmp in memory, no capabilities, no new privileges and a 64 MiB
 # memory limit. Pushes nothing. Run from the repository root: sh scripts/smoke-test-images.sh
-# The images are tagged hookferry-shell:<tag> and hookferry-operations:<tag>, with IMAGE_TAG (default: smoke).
+#
+# Every run has its own ID and removes only what it created itself, so a concurrent run, or a container or image of
+# the same name made by anything else, is never touched:
+# - Containers are named hookferry-smoke-<app>-<run ID> and removed by the IDs this run created.
+# - IMAGE_TAG unset: the images are tagged smoke-<run ID>, and removed at the end if the tag still names this run's
+#   build.
+# - IMAGE_TAG=<tag>: the images are tagged hookferry-shell:<tag> and hookferry-operations:<tag> and kept if both pass,
+#   for example IMAGE_TAG=local for HookFerry-Backend's Compose file. A run that fails removes the images it built.
+# Either way, the run stops before building anything if one of its two tags already exists: it never replaces one.
 set -eu
 
-tag="${IMAGE_TAG:-smoke}"
+run_id="$(date +%s)-$$"
+tag="${IMAGE_TAG:-smoke-$run_id}"
 # A query value that must never appear in a container's log.
-marker="smoke-log-marker-$$"
+marker="smoke-log-marker-$run_id"
+
+# What this run created: container IDs, and "<image reference>=<image ID>" pairs.
+created_containers=""
+created_images=""
 
 cleanup() {
-  docker rm -f hookferry-smoke-shell hookferry-smoke-operations >/dev/null 2>&1 || true
+  status=$?
+  for id in $created_containers; do
+    docker rm -f "$id" >/dev/null 2>&1 || echo "warning: could not remove container $id" >&2
+  done
+  if [ -z "${IMAGE_TAG:-}" ] || [ "$status" -ne 0 ]; then
+    for entry in $created_images; do
+      ref=${entry%%=*}
+      id=${entry#*=}
+      if [ "$(docker image inspect --format '{{.Id}}' "$ref" 2>/dev/null || true)" = "$id" ]; then
+        docker image rm "$ref" >/dev/null 2>&1 || echo "warning: could not remove image $ref" >&2
+      fi
+    done
+  fi
+  exit "$status"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 fail() {
   echo "FAIL: $*" >&2
   exit 1
 }
+
+for name in shell operations; do
+  if docker image inspect "hookferry-$name:$tag" >/dev/null 2>&1; then
+    fail "hookferry-$name:$tag already exists; remove it or choose another IMAGE_TAG"
+  fi
+done
 
 # fetch <container> <path>: the response headers, retried while the server starts. The body goes to wget's standard
 # output and is discarded here: Git Bash would rewrite a /dev/null argument for docker.exe.
@@ -35,10 +69,15 @@ fetch() {
 check() {
   name=$1
   shift
-  container="hookferry-smoke-$name"
-  docker build --tag "hookferry-$name:$tag" --file "apps/$name/Dockerfile" .
-  docker run --detach --name "$container" --user 101:101 --read-only --tmpfs /tmp:size=8m \
-    --cap-drop ALL --security-opt no-new-privileges:true --memory 64m "hookferry-$name:$tag" >/dev/null
+  image="hookferry-$name:$tag"
+  docker build --tag "$image" --file "apps/$name/Dockerfile" .
+  created_images="$created_images $image=$(docker image inspect --format '{{.Id}}' "$image")"
+
+  # Created first, then started: a container counts as this run's only once it exists.
+  container=$(docker create --name "hookferry-smoke-$name-$run_id" --user 101:101 --read-only --tmpfs /tmp:size=8m \
+    --cap-drop ALL --security-opt no-new-privileges:true --memory 64m "$image")
+  created_containers="$created_containers $container"
+  docker start "$container" >/dev/null
 
   [ "$(docker exec "$container" id -u)" = 101 ] || fail "$name does not run as user 101"
   while [ $# -ge 2 ]; do

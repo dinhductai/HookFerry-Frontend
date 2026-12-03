@@ -67,5 +67,33 @@ jobs:
         with:
           persist-credentials: false
 
+      # Resources the smoke test must leave alone: an image under a tag it is later asked to use, and a container with
+      # the fixed name that earlier versions of the script removed on exit. Both come from the pinned Nginx image.
+      - name: Create resources the smoke test must not touch
+        run: |
+          base=nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+          docker pull --quiet "$base" >/dev/null
+          docker tag "$base" hookferry-shell:existing
+          docker create --name hookferry-smoke-shell hookferry-shell:existing >/dev/null
+          { docker image inspect --format '{{.Id}}' hookferry-shell:existing
+            docker inspect --format '{{.Id}}' hookferry-smoke-shell; } > "$RUNNER_TEMP/existing.txt"
+
       - name: Build and smoke-test the Shell and Operations images
         run: sh scripts/smoke-test-images.sh
+
+      # The failure path: a run whose tag already exists stops before building. Then nothing the smoke tests did not
+      # create has changed, and they left nothing behind.
+      - name: Check that the smoke test touched only what it created
+        run: |
+          echo "A run over an existing tag must stop with FAIL:"
+          if IMAGE_TAG=existing sh scripts/smoke-test-images.sh; then
+            echo "FAIL: the smoke test ran over an existing tag" >&2
+            exit 1
+          fi
+          { docker image inspect --format '{{.Id}}' hookferry-shell:existing
+            docker inspect --format '{{.Id}}' hookferry-smoke-shell; } | cmp -s - "$RUNNER_TEMP/existing.txt" \
+            || { echo "FAIL: an existing image or container changed" >&2; exit 1; }
+          left=$(docker ps -a --format '{{.Names}}' | grep '^hookferry-smoke-.*-' || true)
+          left="$left$(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep '^hookferry-.*:smoke-' || true)"
+          [ -z "$left" ] || { echo "FAIL: left behind: $left" >&2; exit 1; }
+          echo "The existing image and container are unchanged, and nothing was left behind."

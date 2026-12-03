@@ -92,7 +92,10 @@ docker build --tag hookferry-operations:local --file apps/operations/Dockerfile 
 ```
 
 - **Other tags** work through `HOOKFERRY_SHELL_IMAGE` and `HOOKFERRY_OPERATIONS_IMAGE` there. A new Operations build replaces its container alone; the Shell and the edge keep running (HookFerry-Backend's README, "Stop, and replace one container").
-- **Smoke test.** `sh scripts/smoke-test-images.sh` builds both images (tag `smoke`, or `IMAGE_TAG`) and runs each under the hardening that Compose file applies: user 101, a read-only root, no capabilities, no new privileges, 64 MiB. It checks the pages served and their `Cache-Control`, and that a request's query string does not reach the log. It pushes nothing. It runs from Git Bash on Windows too.
+- **Smoke test.** `sh scripts/smoke-test-images.sh` builds both images and runs each under the hardening that Compose file applies: user 101, a read-only root, no capabilities, no new privileges, 64 MiB. It checks the pages served and their `Cache-Control`, and that a request's query string does not reach the log. It pushes nothing, and runs from Git Bash on Windows too.
+  - **What it removes.** Each run has its own ID and removes only what it created: its containers, and its images tagged `smoke-<run ID>`.
+  - **`IMAGE_TAG=local`** keeps both images under that tag if they pass, ready for HookFerry-Backend.
+  - **Existing tags.** A run never replaces a tag that already exists: it stops before building. CI checks this, and that an existing image and container stay as they were.
 
 The S11 spike's throwaway stack, `spike/`, was removed in S13: the edge above replaces it (ADR 0002).
 

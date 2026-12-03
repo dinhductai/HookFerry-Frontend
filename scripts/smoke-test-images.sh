@@ -19,10 +19,11 @@ fail() {
   exit 1
 }
 
-# fetch <container> <path>: the response headers, retried while the server starts.
+# fetch <container> <path>: the response headers, retried while the server starts. The body goes to wget's standard
+# output and is discarded here: Git Bash would rewrite a /dev/null argument for docker.exe.
 fetch() {
   attempt=0
-  until headers=$(docker exec "$1" wget -q -S -O /dev/null "http://127.0.0.1:8080$2" 2>&1); do
+  until headers=$(docker exec "$1" wget -q -S -O - "http://127.0.0.1:8080$2" 2>&1 >/dev/null); do
     attempt=$((attempt + 1))
     [ "$attempt" -lt 20 ] || fail "$1 does not serve $2"
     sleep 1
@@ -47,7 +48,7 @@ check() {
   done
 
   # The server is up by now; Operations answers this path with 404, which is fine here.
-  docker exec "$container" wget -q -O /dev/null "http://127.0.0.1:8080/?q=$marker" >/dev/null 2>&1 || true
+  docker exec "$container" wget -q -O - "http://127.0.0.1:8080/?q=$marker" >/dev/null 2>&1 || true
   if docker logs "$container" 2>&1 | grep -q "$marker"; then
     fail "$name logged a request target"
   fi

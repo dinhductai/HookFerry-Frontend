@@ -7,7 +7,6 @@
 .github
 .claude
 docs
-spike
 **/*.md
 
 # Never send local secrets to the Docker daemon: environment files, registry and machine credentials, keys.

@@ -3,6 +3,7 @@ import { Link, MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { json, problem, requestedPaths, sequence, stubApi } from "../test/api";
+import { browserSignals, resetBrowserSignals } from "../test/browser";
 import {
   attempt,
   detail,
@@ -23,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  resetBrowserSignals();
 });
 
 function section(name: string) {
@@ -435,6 +437,63 @@ describe("Event detail: polling", () => {
 
     await screen.findByRole("heading", { level: 1, name: "Events" });
     expect(signal?.aborted).toBe(true);
+  });
+});
+
+describe("Event detail: refreshes nobody asked for", () => {
+  const unfinished = () =>
+    detail({ runs: [run({ status: "QUEUED", finishedAt: null, attemptCount: 0, attempts: [] })] });
+
+  it.each(browserSignals)("refreshes an unfinished event at once when %s", async (_, signal) => {
+    const fetchMock = stubApi(() => json(unfinished()));
+    renderOperationsAt(DETAIL_PATH);
+    await screen.findByText(/^Delivery unfinished · refreshing every 2 s/);
+    const before = fetchMock.mock.calls.length;
+
+    act(signal);
+
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBe(before + 1);
+    });
+  });
+
+  it.each(browserSignals)(
+    "does not refresh a finished event when %s, but Refresh still asks",
+    async (_, signal) => {
+      const fetchMock = stubApi(() => json(detail()));
+      renderOperationsAt(DETAIL_PATH);
+      await screen.findByText(/^Delivery finished · not refreshing/);
+
+      act(signal);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+
+      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+    },
+  );
+
+  it.each(
+    [401, 403, 404].flatMap((status) =>
+      browserSignals.map(([when, signal]) => [status, when, signal] as const),
+    ),
+  )("does not ask again after a %i when %s", async (status, _, signal) => {
+    const fetchMock = stubApi(() => problem(status, "denied", "Denied"));
+    const { onUnauthorized } = renderOperationsAt(DETAIL_PATH);
+    await screen.findByRole("alert");
+
+    act(signal);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(onUnauthorized).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
   });
 });
 

@@ -2,6 +2,7 @@ import { focusManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { json, networkFailure, problem, requestedPaths, sequence, stubApi } from "../test/api";
+import { browserSignals, resetBrowserSignals } from "../test/browser";
 import { EVENT_ID, OTHER_EVENT_ID, lastAttempt, summary } from "../test/fixtures";
 import { renderOperationsAt } from "../test/render";
 
@@ -15,7 +16,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  focusManager.setFocused(undefined);
+  resetBrowserSignals();
 });
 
 function rows() {
@@ -312,6 +313,69 @@ describe("Events list: polling", () => {
     expect(
       screen.getByText("Couldn't refresh events. The list may be out of date."),
     ).toHaveAttribute("role", "status");
+  });
+});
+
+describe("Events list: refreshes nobody asked for", () => {
+  it.each(browserSignals)("refreshes a live list at once when %s", async (_, signal) => {
+    const fetchMock = stubApi(() => json({ events: [summary()] }));
+    renderOperationsAt("/operations");
+    await screen.findByRole("link", { name: EVENT_ID });
+    const before = fetchMock.mock.calls.length;
+
+    act(signal);
+
+    // Well before the next 2-second poll: waitFor gives up after 1 s.
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBe(before + 1);
+    });
+  });
+
+  it.each(browserSignals)(
+    "does not refresh a paused list when %s, and still resumes at once",
+    async (_, signal) => {
+      const fetchMock = stubApi(() => json({ events: [summary()] }));
+      renderOperationsAt("/operations");
+      await screen.findByRole("link", { name: EVENT_ID });
+      fireEvent.click(screen.getByRole("button", { name: "Pause updates" }));
+      const callsWhenPaused = fetchMock.mock.calls.length;
+
+      act(signal);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+
+      expect(fetchMock.mock.calls.length).toBe(callsWhenPaused);
+      expect(screen.getByText(/^Paused/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Resume updates" }));
+      await waitFor(() => {
+        expect(fetchMock.mock.calls.length).toBe(callsWhenPaused + 1);
+      });
+    },
+  );
+
+  it.each(
+    [401, 403].flatMap((status) =>
+      browserSignals.map(([when, signal]) => [status, when, signal] as const),
+    ),
+  )("does not ask again after a %i when %s, but Refresh still asks", async (status, _, signal) => {
+    const fetchMock = stubApi(() => problem(status, "denied", "Denied"));
+    const { onUnauthorized } = renderOperationsAt("/operations");
+    await screen.findByRole("alert");
+
+    act(signal);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    expect(onUnauthorized).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
   });
 });
 

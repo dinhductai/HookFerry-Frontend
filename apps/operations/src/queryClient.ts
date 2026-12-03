@@ -16,6 +16,9 @@ export function isUnauthorized(error: unknown): boolean {
  *
  * On the first 401 it calls `onUnauthorized` once, so the Shell restarts the login; 401s are never retried, and the
  * screens stop polling after one, so no further login callbacks follow.
+ *
+ * Nothing refreshes when the tab regains focus or the network comes back unless a query opts in: the screens' queries
+ * do, under the same rule as their polling (events/queries.ts), so a paused, finished or refused screen stays quiet.
  */
 export function createOperationsQueryClient(onUnauthorized: () => void): QueryClient {
   let unauthorizedReported = false;
@@ -36,7 +39,8 @@ export function createOperationsQueryClient(onUnauthorized: () => void): QueryCl
           isTransient(error.error),
         retryDelay: (attempt) => Math.min(500 * 2 ** attempt, 2000),
         staleTime: 0,
-        refetchOnWindowFocus: true,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
         refetchIntervalInBackground: false,
       },
     },

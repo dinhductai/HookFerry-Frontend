@@ -7,7 +7,7 @@ import {
   type ApiResult,
   type EventDetail,
 } from "@hookferry/api-client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryState } from "@tanstack/react-query";
 import { isRunFinished } from "./status";
 
 /** Both screens refresh every 2 seconds while there is something to see change (S12 card). */
@@ -41,17 +41,30 @@ export function isPermanentFailure(error: unknown): boolean {
 }
 
 /**
- * The newest events, refreshed every 2 seconds unless paused. Polling stops by itself while the tab is hidden
- * (TanStack Query's default) and after a failure that a retry cannot fix, such as 401 or 403; Refresh still works.
- * One request at a time: a poll never starts while another is in flight, and the request is aborted when the screen
- * closes.
+ * Every refresh nobody asked for follows one rule, `live`: the 2-second poll, and the refresh when the tab regains
+ * focus or the network comes back. Opening a screen, Refresh and Resume always ask the API.
+ */
+function automaticRefreshes<T>(live: (state: QueryState<T>) => boolean) {
+  const refreshes = (query: { state: QueryState<T> }) => live(query.state);
+  return {
+    refetchInterval: (query: { state: QueryState<T> }) =>
+      refreshes(query) ? POLL_INTERVAL_MILLIS : false,
+    refetchOnWindowFocus: refreshes,
+    refetchOnReconnect: refreshes,
+  };
+}
+
+/**
+ * The newest events, refreshed every 2 seconds, and at once when the tab regains focus or the network comes back,
+ * unless paused or after a failure that a retry cannot fix, such as 401 or 403; Refresh still works. Polling also
+ * stops while the tab is hidden (TanStack Query's default). One request at a time: a poll never starts while another
+ * is in flight, and the request is aborted when the screen closes.
  */
 export function useEventList({ paused }: { paused: boolean }) {
   return useQuery({
     queryKey: eventQueryKeys.list(DEFAULT_EVENT_LIMIT),
     queryFn: async ({ signal }) => unwrap(await listEvents({ limit: DEFAULT_EVENT_LIMIT, signal })),
-    refetchInterval: (query) =>
-      paused || isPermanentFailure(query.state.error) ? false : POLL_INTERVAL_MILLIS,
+    ...automaticRefreshes((state) => !paused && !isPermanentFailure(state.error)),
   });
 }
 
@@ -71,8 +84,10 @@ export function detailPolling(event: EventDetail, answers: number): DetailPollin
 }
 
 /**
- * One event with its runs and attempts, refreshed every 2 seconds while its delivery is unfinished. Returns the query
- * and whether it is still polling ("polling", "finished" or "no-run"; undefined before the first answer).
+ * One event with its runs and attempts, refreshed every 2 seconds, and when the tab regains focus or the network comes
+ * back, only while its delivery is unfinished: a finished event, or one that failed to load, changes only on Refresh.
+ * Returns the query and whether it is still polling ("polling", "finished" or "no-run"; undefined before the first
+ * answer).
  */
 export function useEventDetail(eventId: string) {
   const queryClient = useQueryClient();
@@ -81,13 +96,12 @@ export function useEventDetail(eventId: string) {
     queryKey,
     queryFn: async ({ signal }) => unwrap(await getEvent(eventId, { signal })),
     gcTime: DETAIL_CACHE_MILLIS,
-    refetchInterval: (current) => {
-      const { data, error, dataUpdateCount } = current.state;
-      if (!data || isPermanentFailure(error)) {
-        return false;
-      }
-      return detailPolling(data, dataUpdateCount) === "polling" ? POLL_INTERVAL_MILLIS : false;
-    },
+    ...automaticRefreshes<EventDetail>(
+      ({ data, error, dataUpdateCount }) =>
+        data !== undefined &&
+        !isPermanentFailure(error) &&
+        detailPolling(data, dataUpdateCount) === "polling",
+    ),
   });
   // The number of answers so far lives on the cached query, not on the result.
   const answers = queryClient.getQueryState(queryKey)?.dataUpdateCount ?? 0;

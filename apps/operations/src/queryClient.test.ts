@@ -1,4 +1,5 @@
 import { ApiRequestError, type ApiError } from "@hookferry/api-client";
+import { QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { createOperationsQueryClient } from "./queryClient";
 
@@ -78,5 +79,57 @@ describe("Operations QueryClient", () => {
     ]);
 
     expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+});
+
+describe("Operations QueryClient after a refusal", () => {
+  const LIST = ["delivery", "events", "list"];
+  const UNSHOWN_DETAIL = ["delivery", "events", "detail", "a"];
+
+  /** A list a screen shows, loaded once, then refreshed with `failure`; and a detail no screen shows. */
+  async function refreshListWith(failure: ApiError) {
+    const client = createOperationsQueryClient(vi.fn());
+    client.setQueryData(UNSHOWN_DETAIL, "detail held in memory");
+    let fail = false;
+    const shown = new QueryObserver(client, {
+      queryKey: LIST,
+      queryFn: () =>
+        fail
+          ? Promise.reject(new ApiRequestError(failure))
+          : Promise.resolve("list held in memory"),
+      retry: false,
+    });
+    const unsubscribe = shown.subscribe(() => undefined);
+    await vi.waitFor(() => {
+      expect(shown.getCurrentResult().data).toBe("list held in memory");
+    });
+    fail = true;
+    await shown.refetch();
+    unsubscribe();
+    return client;
+  }
+
+  it.each([401, 403])(
+    "forgets every event it holds after a %i, keeping the refusal where a screen shows it",
+    async (status) => {
+      const client = await refreshListWith(http(status));
+
+      expect(client.getQueryState(LIST)).toMatchObject({ status: "error", data: undefined });
+      expect(client.getQueryState(LIST)?.error).toBeInstanceOf(ApiRequestError);
+      expect(client.getQueryCache().find({ queryKey: UNSHOWN_DETAIL })).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["a 5xx", http(503)],
+    ["no answer", { kind: "network", message: "x", correlationId: "c" } satisfies ApiError],
+  ])("keeps what it holds after %s", async (_, failure) => {
+    const client = await refreshListWith(failure);
+
+    expect(client.getQueryState(LIST)).toMatchObject({
+      status: "error",
+      data: "list held in memory",
+    });
+    expect(client.getQueryData(UNSHOWN_DETAIL)).toBe("detail held in memory");
   });
 });

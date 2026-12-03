@@ -2,6 +2,7 @@ import { focusManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { json, networkFailure, problem, requestedPaths, sequence, stubApi } from "../test/api";
+import { browserSignals, resetBrowserSignals } from "../test/browser";
 import { EVENT_ID, OTHER_EVENT_ID, lastAttempt, summary } from "../test/fixtures";
 import { renderOperationsAt } from "../test/render";
 
@@ -15,7 +16,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  focusManager.setFocused(undefined);
+  resetBrowserSignals();
 });
 
 function rows() {
@@ -226,6 +227,25 @@ describe("Events list: polling", () => {
     expect(fetchMock.mock.calls.length).toBeGreaterThan(callsWhenPaused);
   });
 
+  it("refreshes at once when updates resume, not a poll interval later", async () => {
+    const fetchMock = stubApi(() => json({ events: [summary()] }));
+    renderOperationsAt("/operations");
+    await screen.findByRole("link", { name: EVENT_ID });
+    fireEvent.click(screen.getByRole("button", { name: "Pause updates" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    const callsWhenPaused = fetchMock.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Resume updates" }));
+
+    // Well before the next 2-second poll: waitFor gives up after 1 s.
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBe(callsWhenPaused + 1);
+    });
+    expect(screen.getByText(/^Live · refreshes every 2 s/)).toBeInTheDocument();
+  });
+
   it("does not poll while the browser tab is in the background", async () => {
     const fetchMock = stubApi(() => json({ events: [summary()] }));
     renderOperationsAt("/operations");
@@ -293,6 +313,131 @@ describe("Events list: polling", () => {
     expect(
       screen.getByText("Couldn't refresh events. The list may be out of date."),
     ).toHaveAttribute("role", "status");
+  });
+});
+
+describe("Events list: refreshes nobody asked for", () => {
+  it.each(browserSignals)("refreshes a live list at once when %s", async (_, signal) => {
+    const fetchMock = stubApi(() => json({ events: [summary()] }));
+    renderOperationsAt("/operations");
+    await screen.findByRole("link", { name: EVENT_ID });
+    const before = fetchMock.mock.calls.length;
+
+    act(signal);
+
+    // Well before the next 2-second poll: waitFor gives up after 1 s.
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBe(before + 1);
+    });
+  });
+
+  it.each(browserSignals)(
+    "does not refresh a paused list when %s, and still resumes at once",
+    async (_, signal) => {
+      const fetchMock = stubApi(() => json({ events: [summary()] }));
+      renderOperationsAt("/operations");
+      await screen.findByRole("link", { name: EVENT_ID });
+      fireEvent.click(screen.getByRole("button", { name: "Pause updates" }));
+      const callsWhenPaused = fetchMock.mock.calls.length;
+
+      act(signal);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+
+      expect(fetchMock.mock.calls.length).toBe(callsWhenPaused);
+      expect(screen.getByText(/^Paused/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Resume updates" }));
+      await waitFor(() => {
+        expect(fetchMock.mock.calls.length).toBe(callsWhenPaused + 1);
+      });
+    },
+  );
+
+  it.each(
+    [401, 403].flatMap((status) =>
+      browserSignals.map(([when, signal]) => [status, when, signal] as const),
+    ),
+  )("does not ask again after a %i when %s, but Refresh still asks", async (status, _, signal) => {
+    const fetchMock = stubApi(() => problem(status, "denied", "Denied"));
+    const { onUnauthorized } = renderOperationsAt("/operations");
+    await screen.findByRole("alert");
+
+    act(signal);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+    expect(onUnauthorized).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+  });
+});
+
+describe("Events list: refused after loading", () => {
+  const MARKER = "synthetic-sensitive-marker";
+
+  it.each([
+    [401, "Sign-in required"],
+    [403, "You don't have permission to view events"],
+  ])(
+    "takes the events off the screen when a refresh gets a %i, and keeps the refusal",
+    async (status, title) => {
+      const fetchMock = stubApi(
+        sequence(
+          () =>
+            json({ events: [summary({ endpointName: MARKER, contentType: `${MARKER}/type` })] }),
+          () => problem(status, "denied", "Denied"),
+        ),
+      );
+      const { onUnauthorized } = renderOperationsAt("/operations");
+      expect(await screen.findByText(MARKER)).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+
+      expect(document.body).not.toHaveTextContent(MARKER);
+      expect(screen.queryByRole("table")).toBeNull();
+      expect(screen.getByRole("alert")).toHaveTextContent(title);
+      expect(screen.getByText(/^Not refreshing/)).toBeInTheDocument();
+      expect(screen.queryByText(/^Live/)).toBeNull();
+      expect(onUnauthorized).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+
+      // No request follows by itself, and the refusal stays on screen.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("alert")).toHaveTextContent(title);
+    },
+  );
+
+  it("keeps the last list on screen when a refresh gets a 5xx", async () => {
+    stubApi(
+      sequence(
+        () => json({ events: [summary()] }),
+        () => problem(503, "storage-unavailable", "Delivery's database is not reachable."),
+      ),
+    );
+    renderOperationsAt("/operations");
+    await screen.findByRole("link", { name: EVENT_ID });
+
+    // The next poll, then its two retries (500 ms and 1 s apart).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000 + 500 + 1000 + 100);
+    });
+
+    expect(await screen.findByText("Couldn't refresh events")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: EVENT_ID })).toBeInTheDocument();
   });
 });
 

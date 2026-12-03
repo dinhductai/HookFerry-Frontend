@@ -1,7 +1,7 @@
 # 0003. Build the Operations event screens on a per-app QueryClient, checked responses and text-only rendering
 
 - **Status:** Proposed
-- **Date:** 2026-11-30
+- **Date:** 2026-11-30; revised 2026-12-03 after the independent review at `97b6188` (refreshes on focus and reconnect, and data after a 401 or 403)
 - **Deciders:** project owner
 - **Related:** S12 (implementation plan), the S12 design review (30 Nov 2026), ADR 0002 (Module Federation), HookFerry-Backend S9 (Delivery query API) and TD-23
 
@@ -25,7 +25,8 @@ Facts that shaped them:
 **Server state belongs to the Mini App.**
 - Operations creates one TanStack Query `QueryClient` per mounted app: in memory, never persisted, and not a Module Federation shared module.
 - Transient failures (no response, 5xx) are retried at most twice; client errors, redirects and contract violations never are.
-- The first 401 calls `onUnauthorized` once.
+- A 401 or 403 makes the client forget every event it holds. A query a screen shows loses its data and keeps the refusal, through TanStack Query's public `Query.setState`; every other query is removed. No screen shows data from before the refusal, and returning to a screen loads afresh.
+- The first 401 calls `onUnauthorized` once; a 403 shows the permission error without restarting the login. A 5xx or a lost connection keeps the data, marked out of date.
 
 **API types are generated; responses are also checked at run time.**
 - `packages/api-client` commits Delivery's OpenAPI document from a known backend commit, plus the types openapi-typescript generates from it. CI checks they match, offline.
@@ -36,6 +37,7 @@ Facts that shaped them:
 **Polling is honest.**
 - The list polls every 2 s unless paused, which WCAG 2.2.2 requires. The detail polls every 2 s while a run is queued or in progress; an event with no run is polled at most 30 times.
 - Polling stops while the tab is hidden and after a failure a retry cannot fix.
+- The refresh when the tab regains focus or the network comes back follows the same rule per screen as polling, so a paused list, a finished event or a refused screen never refreshes by itself. TanStack Query's own focus and reconnect refetching is off in the client. Opening a screen, Refresh and Resume always ask the API.
 - Data is called "Out of date" after a failed refresh, or when live data is more than three polls (6 s) old.
 
 **Webhook data is text only.**
@@ -59,6 +61,10 @@ Facts that shaped them:
 | Trust the generated types (cast the JSON) | No runtime code | A malformed response crashes deep in a component, or shows wrong data | The approval asks for runtime validation at the boundary |
 | A validation library (Zod, Valibot) | Less code, schema reuse | A new runtime dependency; it duplicates the OpenAPI schema by hand anyway | No new validation framework without approval; about 200 lines of checks suffice |
 | Generate validators from the OpenAPI document | One source of truth | Another generator, and new tooling to approve and review | Too much for two endpoints; reconsider with Management's API (M1-5) |
+| TanStack Query's default refetch on focus and reconnect | Fresh data after the user returns, with no code | It ignores the screens' polling rules: it refreshed a paused list, a finished event, and a screen stopped by a 401, 403 or 404 (found in review) | One rule per screen decides polling, focus and reconnect alike |
+| Keep the data on screen after a 401 or 403, marked out of date | The user still sees the last list | Shows data the user may no longer be allowed to see (found in review) | A refusal takes the data away |
+| Hide the data on the page after a 401 or 403, but keep it cached | A small page change | Denied data stays in memory, and returning to a screen shows it again before any answer | The client forgets the data itself |
+| Remove the refused query from the cache | One documented call | The screen still shown rebuilds the query and fetches it at once: a request loop that also loses the error | Clear the shown query's data with `Query.setState`; remove only queries no screen shows |
 | Server-sent events or WebSockets instead of polling | Instant updates | Not in S9's API; needs the BFF (M1-1) | The S12 card specifies 2 s polling |
 | Relative times ("12 s ago") | Familiar | They change on every poll: layout churn, screen reader noise | Absolute local times; full UTC on the detail |
 | Pretty-printing JSON bodies | Easier to read | `JSON.parse` rounds large integers and drops duplicate keys: the body would not be what was received | Raw text only; a labelled formatted view may come later |
@@ -70,7 +76,7 @@ Facts that shaped them:
 
 - **Positive:**
   - A backend that answers something unexpected cannot crash or mislead the screens.
-  - Old data is never shown as fresh.
+  - Old data is never shown as fresh, and data is never shown after a 401 or 403.
   - Nothing a webhook sends can run in the dashboard.
   - CI catches drift between the snapshot and the types without a backend.
 - **Trade-offs accepted:**
@@ -86,5 +92,6 @@ Facts that shaped them:
 ## Verification
 
 - Unit and component tests in `packages/api-client`, `packages/ui` and `apps/operations`. Fetch is stubbed below the API client; the run statuses, attempt outcomes, error kinds, polling, cancellation and the XSS case are all covered.
+- Regression tests for the review findings: the tab regaining focus and the network coming back, on both screens, while live, paused, finished and refused; and a 401 or 403 after a successful load, with synthetic markers in every part that holds webhook data, on both screens, in the cache, and on returning to a screen.
 - `pnpm check:api-types` in CI.
 - The S12 acceptance run against a disposable backend at HookFerry-Backend `2c8188a`, in a real browser, standalone and federated. Results are in the S12 pull request.

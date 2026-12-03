@@ -56,6 +56,12 @@ describe("times", () => {
     expect(formatClockTime(Date.parse(instant), "UTC")).toBe("07:32:07");
   });
 
+  it("shows a nanosecond instant to the millisecond, without rounding it up", () => {
+    expect(formatFullTime("2026-11-30T07:32:07.999999999Z", "UTC")).toBe(
+      "30 Nov 2026, 07:32:07.999",
+    );
+  });
+
   it("shows midnight as 00, not 24", () => {
     expect(formatListTime("2026-12-01T00:00:05Z", "UTC")).toBe("1 Dec, 00:00:05");
   });

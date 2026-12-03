@@ -150,10 +150,11 @@ function EventDetailView({ eventId }: { eventId: string }) {
   );
 }
 
+/**
+ * A failed refresh beside the event still shown, such as a 5xx or a lost connection: it says how old the event is. A 401
+ * or 403 never gets here, because it takes the event away (queryClient.ts).
+ */
 function refreshFailureView(view: ErrorView, updatedAt: number): ErrorView {
-  if (view.status === "HTTP 401" || view.status === "HTTP 403") {
-    return view;
-  }
   return {
     ...view,
     title: "Couldn't refresh this event",

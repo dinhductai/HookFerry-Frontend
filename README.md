@@ -57,7 +57,7 @@ pnpm --filter @hookferry/shell preview                     # terminal 2: http://
 ```
 
 - **Where the overrides come from:** the environment, or a git-ignored `.env` file in the app's folder. They are read only by the Vite config and never reach the browser's code.
-- **Development only.** This is not the production routing: the edge routes in S13, and the BFF from M1-1.
+- **Development only.** This is not the production routing: in containers, HookFerry-Backend's edge routes (S13), and the BFF from M1-1.
 - **Hot reload of a Mini App inside the Shell** is still open (ADR 0002, F2): develop Operations standalone.
 - **More:** polling, states, security and limitations are in [`apps/operations/README.md`](apps/operations/README.md); the OpenAPI snapshot workflow is in [`packages/api-client/README.md`](packages/api-client/README.md); the S12 decisions and their alternatives are in [`docs/adr/0003-operations-event-screens.md`](docs/adr/0003-operations-event-screens.md).
 
@@ -77,14 +77,24 @@ Webhook data is untrusted:
 
 The Shell loads each Mini App at runtime: it reads `/config/remotes.json` (never cached), checks that the entry is a same-origin `/apps/<name>/…/remoteEntry.js` URL, and loads `<name>/App` with the Module Federation runtime that the Vite plugin initialised. React, React DOM and React Router are shared singletons provided by the Shell. A Mini App that fails to load shows a fallback with Retry, and the rest of the Shell keeps working.
 
-To run the composed apps from their production images, behind a spike edge on <http://127.0.0.1:8080> (Docker Desktop running):
+The S11 spike's results, evidence, limitations and reproduction steps are in [`docs/adr/0002-module-federation-spike.md`](docs/adr/0002-module-federation-spike.md).
+
+## Container images
+
+Each app's image (`apps/*/Dockerfile`) builds from the repository root, without local secret files such as `.env` (see `.dockerignore`), and serves the app with nginx as the unprivileged `nginx` user (101) on port 8080:
+- **Caching.** Hashed assets are cached as immutable only when they were served; `remotes.json` and `remoteEntry.js` are never cached.
+- **Logs.** No access log, and only critical errors: at the error level nginx would quote the request line, query string included (S13). This narrows what is written; it is not a redaction mechanism.
+- **Where they run.** HookFerry-Backend's Compose file runs both images behind its Nginx edge, which adds the routing, the Content-Security-Policy and the other security headers: see its README, "Run everything in containers", and its ADR 0005. It never builds or pulls them, so build them here first, under the tags it expects:
 
 ```bash
-docker compose -f spike/compose.yml up -d --build --force-recreate --wait   # returns once every health check passes
-docker compose -f spike/compose.yml down
+docker build --tag hookferry-shell:local --file apps/shell/Dockerfile .
+docker build --tag hookferry-operations:local --file apps/operations/Dockerfile .
 ```
 
-`spike/` is temporary until the real edge arrives in S13. Each app's image (`apps/*/Dockerfile`) builds from the repository root, without local secret files such as `.env` (see `.dockerignore`), and serves the app with nginx as a non-root user on port 8080. Hashed assets are cached as immutable only when they were served; `remotes.json` and `remoteEntry.js` are never cached. The S11 spike's results, evidence, limitations and reproduction steps are in [`docs/adr/0002-module-federation-spike.md`](docs/adr/0002-module-federation-spike.md).
+- **Other tags** work through `HOOKFERRY_SHELL_IMAGE` and `HOOKFERRY_OPERATIONS_IMAGE` there. A new Operations build replaces its container alone; the Shell and the edge keep running (HookFerry-Backend's README, "Stop, and replace one container").
+- **Smoke test.** `sh scripts/smoke-test-images.sh` builds both images (tag `smoke`, or `IMAGE_TAG`) and runs each under the hardening that Compose file applies: user 101, a read-only root, no capabilities, no new privileges, 64 MiB. It checks the pages served and their `Cache-Control`, and that a request's query string does not reach the log. It pushes nothing. It runs from Git Bash on Windows too.
+
+The S11 spike's throwaway stack, `spike/`, was removed in S13: the edge above replaces it (ADR 0002).
 
 ## Dependencies
 
@@ -92,7 +102,7 @@ Every third-party version is pinned exactly in the `catalog` of `pnpm-workspace.
 
 ## Continuous integration
 
-GitHub Actions runs the install, format check, lint, type-check, tests and build on every pull request and every push to `main` (`.github/workflows/ci.yml`). Dependabot keeps the pinned actions current.
+GitHub Actions runs the install, format check, lint, type-check, tests and build on every pull request and every push to `main` (`.github/workflows/ci.yml`). A second job builds both images and runs the smoke test above; nothing is pushed to a registry. Dependabot keeps the pinned actions current.
 
 ## Contributing
 

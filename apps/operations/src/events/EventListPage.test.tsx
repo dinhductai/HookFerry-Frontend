@@ -226,6 +226,25 @@ describe("Events list: polling", () => {
     expect(fetchMock.mock.calls.length).toBeGreaterThan(callsWhenPaused);
   });
 
+  it("refreshes at once when updates resume, not a poll interval later", async () => {
+    const fetchMock = stubApi(() => json({ events: [summary()] }));
+    renderOperationsAt("/operations");
+    await screen.findByRole("link", { name: EVENT_ID });
+    fireEvent.click(screen.getByRole("button", { name: "Pause updates" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    const callsWhenPaused = fetchMock.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Resume updates" }));
+
+    // Well before the next 2-second poll: waitFor gives up after 1 s.
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBe(callsWhenPaused + 1);
+    });
+    expect(screen.getByText(/^Live · refreshes every 2 s/)).toBeInTheDocument();
+  });
+
   it("does not poll while the browser tab is in the background", async () => {
     const fetchMock = stubApi(() => json({ events: [summary()] }));
     renderOperationsAt("/operations");

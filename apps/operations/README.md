@@ -52,18 +52,20 @@ How the composition works:
 - empty;
 - a failed first load, with the problem type, detail and correlation ID, plus Try again where it can help;
 - not found (404), an invalid ID (400, or refused before any request), sign-in required (401) and no permission (403);
-- a failed refresh while data is on screen.
+- a failed refresh while data is on screen (a 5xx or a lost connection; a 401 or 403 takes the data off the screen, see below).
 
 ## Polling
 
 | Screen | Refreshes | Stops |
 | --- | --- | --- |
-| List | Every 2 s | While paused (Pause updates), while the tab is hidden, after a failure a retry cannot fix (401, 403, 400, a redirect, a response that breaks the contract) |
-| Detail | Every 2 s while a run is queued or in progress; an event with no run at most 30 times | Once every run has succeeded or failed, while the tab is hidden, after a permanent failure |
+| List | Every 2 s, and at once when the tab regains focus or the network comes back | While paused (Pause updates), while the tab is hidden, after a failure a retry cannot fix (401, 403, 400, a redirect, a response that breaks the contract) |
+| Detail | The same, while a run is queued or in progress; an event with no run at most 30 times | Once every run has succeeded or failed, while the tab is hidden, after a permanent failure; a detail that failed to load waits for Try again or Refresh |
 
-- **Refresh** always works.
+- **One rule per screen** drives the 2-second poll and the refresh on focus or reconnect (`src/events/queries.ts`). A paused list, a finished event or a refused screen stays quiet when the tab regains focus or the network comes back. TanStack Query's own focus and reconnect refetching is off in Operations' `QueryClient`.
+- **Refresh** always works, and **Resume updates** refreshes at once. Opening a screen always asks the API.
 - **One request at a time.** Leaving a screen, or opening another event, aborts its unfinished request.
-- **Failures.** A transient one (no response, or a 5xx) is retried twice. Every call times out after 10 s. The first 401 calls the Shell's `onUnauthorized` once.
+- **Failures.** A transient one (no response, or a 5xx) is retried twice. Every call times out after 10 s.
+- **Refused (401, 403).** Operations forgets every event it holds (`src/queryClient.ts`): the screen drops its data and shows the refusal in its place, and any other screen's cached data is removed, so returning to a screen shows a loading state, never data from before the refusal. Data comes back only with a later successful answer. The first 401 calls the Shell's `onUnauthorized` once; a 403 shows the permission error without restarting the login. Neither is retried or refreshed by itself.
 - **Out-of-date data is never shown as fresh.** After a failed refresh, or when live data is more than 6 s (three polls) old, the indicator says "Out of date" with the time of the last successful load, and the data stays readable.
 - **Announcements.** Each screen has one live region. It announces new events, a change of delivery state, or a refresh starting to fail; it never speaks on a routine poll.
 
@@ -74,7 +76,7 @@ How the composition works:
 - **Large text** (over 64 Ki characters) shows its start with an explicit notice and "Show all"; Copy copies everything. Nothing is cut silently.
 - **Lint** forbids `dangerouslySetInnerHTML`, `innerHTML`, `insertAdjacentHTML`, `document.write`, `eval` and `new Function` (`eslint.config.js`).
 - **Nothing is stored or logged.**
-  - Data lives only in the app's in-memory query cache: a detail leaves it 30 s after its screen closes, and everything goes when the app unmounts.
+  - Data lives only in the app's in-memory query cache: a detail leaves it 30 s after its screen closes, everything goes after a 401 or 403, and everything goes when the app unmounts.
   - Nothing goes to localStorage, sessionStorage, IndexedDB or telemetry, and nothing is logged.
 - **Every request goes through `@hookferry/api-client`:** same origin only, redirects never followed, responses checked against the contract.
 
@@ -82,11 +84,11 @@ How the composition works:
 
 | Path | What it holds |
 | --- | --- |
-| `src/App.tsx` | The routes, and the app's own `QueryClient` (`src/queryClient.ts`: retries, the 401 callback) |
-| `src/events/queries.ts` | `useEventList`, `useEventDetail` and the polling rules |
+| `src/App.tsx` | The routes, and the app's own `QueryClient` (`src/queryClient.ts`: retries, the 401 callback, forgetting data after a 401 or 403) |
+| `src/events/queries.ts` | `useEventList`, `useEventDetail` and the polling rules, which also decide the refresh on focus and reconnect |
 | `src/events/status.ts`, `format.ts`, `errors.ts` | How statuses, values and failures are put into words |
 | `src/events/*Page.tsx`, `EventTable.tsx`, `EventOverview.tsx`, `DeliveryHistory.tsx`, `RequestSection.tsx`, `parts.tsx` | The screens and their parts |
-| `src/test/` | Fetch stubs and contract-typed fixtures; `render.tsx` mounts the app as the Shell does |
+| `src/test/` | Fetch stubs, contract-typed fixtures and the focus and network signals (`browser.ts`); `render.tsx` mounts the app as the Shell does |
 
 Shared, Delivery-agnostic components come from `@hookferry/ui`: `StatusBadge`, `CodeBlock`, `CopyButton`, `Alert`, `Skeleton`, `Icon`, `Table`. Design decisions and alternatives: `docs/adr/0003-operations-event-screens.md`.
 
@@ -100,4 +102,4 @@ Shared, Delivery-agnostic components come from `@hookferry/ui`: `StatusBadge`, `
 - **Strict enums.** An enum value the snapshot does not know (a new run status or outcome) makes a response invalid until the snapshot and types are updated.
 - **Polling adds delay.** A webhook appears after Delivery has stored it plus up to one 2-second poll. S12 measured 0.76 to 1.71 s; that is not a guarantee.
 - **Standalone deep links.** The standalone production build (`preview`) serves `/operations` but not deep links such as `/operations/events/…`, because its asset URLs are relative for federation. Standalone deep links work with `dev`, and federated ones always work.
-- **No login yet (M1-3, M1-4).** The 401 and 403 states are ready, but nothing triggers them until the BFF arrives.
+- **No login yet (M1-3, M1-4).** The 401 and 403 states, including forgetting loaded data, are ready and tested, but nothing triggers them until the BFF arrives.

@@ -103,3 +103,4 @@ Shared, Delivery-agnostic components come from `@hookferry/ui`: `StatusBadge`, `
 - **Polling adds delay.** A webhook appears after Delivery has stored it plus up to one 2-second poll. S12 measured 0.76 to 1.71 s; that is not a guarantee.
 - **Standalone deep links.** The standalone production build (`preview`) serves `/operations` but not deep links such as `/operations/events/…`, because its asset URLs are relative for federation. Standalone deep links work with `dev`, and federated ones always work.
 - **No login yet (M1-3, M1-4).** The 401 and 403 states, including forgetting loaded data, are ready and tested, but nothing triggers them until the BFF arrives.
+- **Protected data does not yet follow the session (M1-4).** M1-4 must drop cached data whenever the session ends or changes, abort protected requests in flight, and discard answers that arrive after a refusal. The requirements are in ADR 0003, under Consequences.

@@ -97,6 +97,8 @@ docker build --tag hookferry-operations:local --file apps/operations/Dockerfile 
   - **`IMAGE_TAG=local`** keeps both images under that tag if they pass, ready for HookFerry-Backend.
   - **Existing tags.** A run never replaces a tag that already exists: it stops before building. CI checks this, and that an existing image and container stay as they were.
 
+HookFerry-Backend's S13 stack needs images built from this revision or later. Images built before S13 (S11, S12) still run behind its edge, but they log every request line, query string included, in Nginx's default access log format.
+
 The S11 spike's throwaway stack, `spike/`, was removed in S13: the edge above replaces it (ADR 0002).
 
 ## Dependencies

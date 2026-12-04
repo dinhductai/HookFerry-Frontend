@@ -1,7 +1,8 @@
-# Keeps the SHA-pinned GitHub Actions current. Once a week, Dependabot opens one pull request that
-# updates every outdated action's commit SHA together with its version comment.
+# Keeps pinned dependencies current. Once a week, Dependabot opens one grouped pull request per entry; each runs CI and
+# is reviewed and merged by hand (never automatically).
 version: 2
 updates:
+  # The SHA-pinned GitHub Actions: each SHA and its version comment are updated together.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -11,3 +12,24 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+
+  # The base images of the Shell's and Operations' Dockerfiles. An update changes the tag and its digest together. A
+  # tag rebuilt upstream is expected, not yet seen, to get a digest-only update. CI builds and smoke-tests both images
+  # on every such pull request.
+  # HookFerry-Backend's stack check uses these images only once its pinned frontend revision moves past the update.
+  - package-ecosystem: docker
+    directories: ["/apps/shell", "/apps/operations"]
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    groups:
+      docker-images:
+        patterns: ["*"]
+    ignore:
+      # Node 24 is the project's LTS; moving to another is a decision, not an update.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      # Odd Nginx minors are mainline releases; a new stable branch is taken by hand.
+      - dependency-name: nginx
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]

@@ -375,6 +375,9 @@ importers:
 
   apps/shell:
     dependencies:
+      '@hookferry/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@hookferry/ui':
         specifier: workspace:*
         version: link:../../packages/ui

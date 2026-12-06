@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { MemoryRouter, useLocation } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { MiniAppProps } from "./federation/contract";
 import { loadMiniApp } from "./federation/loadMiniApp";
+import { fakeBff, SIGNED_IN } from "./test/fakeBff";
 
 vi.mock("./federation/loadMiniApp", () => ({ loadMiniApp: vi.fn() }));
 const loadMiniAppMock = vi.mocked(loadMiniApp);
@@ -27,15 +28,20 @@ function renderAt(path: string) {
   );
 }
 
-afterEach(() => {
-  loadMiniAppMock.mockReset();
+beforeEach(() => {
+  fakeBff({ "GET /api/session": [SIGNED_IN] });
 });
 
-describe("Shell App", () => {
-  it("shows the start page with a link to Operations", () => {
+afterEach(() => {
+  loadMiniAppMock.mockReset();
+  vi.unstubAllGlobals();
+});
+
+describe("Shell App, signed in", () => {
+  it("shows the start page with a link to Operations", async () => {
     renderAt("/");
 
-    expect(screen.getByRole("heading", { level: 1, name: "HookFerry" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "HookFerry" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Operations" })).toHaveAttribute(
       "href",
       "/operations",
@@ -78,6 +84,7 @@ describe("Shell App", () => {
 
     renderAt("/operations/events/7");
 
+    expect(await screen.findByText(/^Operations v1/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Skip to main content" })).toHaveAttribute(
       "href",
       "#main",
@@ -92,9 +99,9 @@ describe("Shell App", () => {
     expect(await screen.findByText(/^Operations v1/)).toBeInTheDocument();
   });
 
-  it("shows a not-found page for an unknown path", () => {
+  it("shows a not-found page for an unknown path", async () => {
     renderAt("/nowhere");
 
-    expect(screen.getByText(/This page does not exist/)).toBeInTheDocument();
+    expect(await screen.findByText(/This page does not exist/)).toBeInTheDocument();
   });
 });

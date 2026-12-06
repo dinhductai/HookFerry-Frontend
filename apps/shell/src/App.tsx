@@ -1,22 +1,31 @@
-import { Button, cn } from "@hookferry/ui";
-import { Link, NavLink, Route, Routes } from "react-router";
+import type { ApiError, Session } from "@hookferry/api-client";
+import { Alert, Button, cn, CopyButton } from "@hookferry/ui";
+import { useMemo, useState } from "react";
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import type { MiniAppProps } from "./federation/contract";
 import { MiniAppSlot } from "./federation/MiniAppSlot";
+import { SessionProvider } from "./session/SessionProvider";
+import { useSession } from "./session/sessionContext";
+import { SignInPage } from "./session/SignInPage";
 
-// No login yet (M1-3): a placeholder session view and no-op callbacks fill the contract for the spike.
-const operationsProps: MiniAppProps = {
-  contractVersion: 1,
-  basePath: "/operations",
-  session: { username: "spike", roles: [] },
-  onUnauthorized: () => undefined,
-  telemetry: {},
-};
+/** The Shell with its session context: every page but the sign-in page needs a signed-in user (M1-3). */
+export function App() {
+  return (
+    <SessionProvider>
+      <ShellLayout />
+    </SessionProvider>
+  );
+}
 
 /**
- * The Shell's page: a skip link, the top bar with the main navigation, and the only <main> landmark, in which the
- * start page or a Mini App renders. The content is at most 1440 px wide, for dense tables.
+ * The Shell's page: a skip link, the top bar with the main navigation and the signed-in user, and the only <main>
+ * landmark, in which the sign-in page, the start page or a Mini App renders. The content is at most 1440 px wide, for
+ * dense tables.
  */
-export function App() {
+function ShellLayout() {
+  const { state } = useSession();
+  const signedIn = state.status === "signed-in" ? state.session : undefined;
+  const [signOutFailure, setSignOutFailure] = useState<ApiError>();
   return (
     <div className="min-h-dvh">
       <a
@@ -34,21 +43,32 @@ export function App() {
             />
             HookFerry
           </Link>
-          <nav aria-label="Main" className="flex gap-5">
-            <NavLink
-              to="/operations"
-              className={({ isActive }) =>
-                cn(
-                  "-mb-px flex items-center border-b-2 text-sm font-medium transition-colors",
-                  isActive
-                    ? "border-foreground text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
-                )
-              }
-            >
-              Operations
-            </NavLink>
-          </nav>
+          {signedIn && (
+            <nav aria-label="Main" className="flex gap-5">
+              <NavLink
+                to="/operations"
+                className={({ isActive }) =>
+                  cn(
+                    "-mb-px flex items-center border-b-2 text-sm font-medium transition-colors",
+                    isActive
+                      ? "border-foreground text-foreground"
+                      : "border-transparent text-muted-foreground hover:text-foreground",
+                  )
+                }
+              >
+                Operations
+              </NavLink>
+            </nav>
+          )}
+          {signedIn && (
+            <UserMenu
+              session={signedIn}
+              onSignOutFailed={setSignOutFailure}
+              onSignOutStarted={() => {
+                setSignOutFailure(undefined);
+              }}
+            />
+          )}
         </div>
       </header>
       <main
@@ -56,19 +76,140 @@ export function App() {
         tabIndex={-1}
         className="mx-auto max-w-[1440px] px-4 py-6 outline-none md:px-6"
       >
+        {signOutFailure && (
+          <Alert tone="danger" icon="warning" title="Sign-out failed" className="mb-6">
+            <p>You are still signed in. Try again.</p>
+            <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              Correlation ID <span className="font-mono">{signOutFailure.correlationId}</span>
+              <CopyButton value={signOutFailure.correlationId} label="correlation ID" />
+            </p>
+          </Alert>
+        )}
+        <Routes>
+          <Route path="login" element={<SignInPage />} />
+          <Route path="*" element={<SignedInRoutes />} />
+        </Routes>
+      </main>
+    </div>
+  );
+}
+
+/** The header's user name and Sign out button. After a sign-out, the sign-in page says how it went. */
+function UserMenu({
+  session,
+  onSignOutStarted,
+  onSignOutFailed,
+}: {
+  session: Session;
+  onSignOutStarted: () => void;
+  onSignOutFailed: (failure: ApiError) => void;
+}) {
+  const { signOut } = useSession();
+  const [signingOut, setSigningOut] = useState(false);
+  return (
+    <div className="ml-auto flex items-center gap-3">
+      <span className="text-sm text-muted-foreground">
+        Signed in as <span className="font-medium text-foreground">{session.username}</span>
+      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={signingOut}
+        onClick={() => {
+          setSigningOut(true);
+          onSignOutStarted();
+          void signOut().then((failure) => {
+            setSigningOut(false);
+            if (failure) {
+              onSignOutFailed(failure);
+            }
+          });
+        }}
+      >
+        Sign out
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * Every page but `/login`. While the session is checked it shows a status; without a session it goes to the sign-in
+ * page, which remembers where the user was; when the BFF cannot answer, it says so with Retry.
+ */
+function SignedInRoutes() {
+  const { state, recheck } = useSession();
+  const location = useLocation();
+  const session = state.status === "signed-in" ? state.session : undefined;
+  // A Mini App's 401: the Shell asks the BFF again, and the sign-in page follows if the session is gone.
+  const operationsProps = useMemo<MiniAppProps | undefined>(
+    () =>
+      session && {
+        contractVersion: 1,
+        basePath: "/operations",
+        session: { username: session.username, roles: session.roles },
+        onUnauthorized: () => {
+          void recheck();
+        },
+        telemetry: {},
+      },
+    [session, recheck],
+  );
+
+  switch (state.status) {
+    case "checking":
+      return <p role="status">Checking your session…</p>;
+    case "signed-out": {
+      if (state.signOut) {
+        return <Navigate to={`/login?signedOut=${state.signOut}`} replace />;
+      }
+      const returnTo = location.pathname + location.search + location.hash;
+      return <Navigate to={`/login?returnTo=${encodeURIComponent(returnTo)}`} replace />;
+    }
+    case "unavailable":
+      return (
+        <Alert
+          tone="danger"
+          icon="warning"
+          title="Couldn't check your session"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void recheck();
+              }}
+            >
+              Try again
+            </Button>
+          }
+        >
+          <p>
+            {state.error.kind === "http" && state.error.status === 503
+              ? "HookFerry's session store is unavailable. Try again in a moment."
+              : "HookFerry didn't answer as expected. Try again in a moment."}
+          </p>
+          <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            Correlation ID <span className="font-mono">{state.error.correlationId}</span>
+            <CopyButton value={state.error.correlationId} label="correlation ID" />
+          </p>
+        </Alert>
+      );
+    case "signed-in":
+      return (
         <Routes>
           <Route index element={<Home />} />
           <Route
             path="operations/*"
             element={
-              <MiniAppSlot name="operations" label="Operations" appProps={operationsProps} />
+              operationsProps && (
+                <MiniAppSlot name="operations" label="Operations" appProps={operationsProps} />
+              )
             }
           />
           <Route path="*" element={<NotFound />} />
         </Routes>
-      </main>
-    </div>
-  );
+      );
+  }
 }
 
 function Home() {

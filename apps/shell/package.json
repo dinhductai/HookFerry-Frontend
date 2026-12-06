@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@hookferry/api-client": "workspace:*",
     "@hookferry/ui": "workspace:*",
     "@module-federation/runtime": "catalog:",
     "react": "catalog:",

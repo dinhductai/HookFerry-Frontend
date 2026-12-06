@@ -32,6 +32,13 @@ export const string: Validator<string> = (value, path) => {
   return value;
 };
 
+export const boolean: Validator<boolean> = (value, path) => {
+  if (typeof value !== "boolean") {
+    throw new ContractViolation(path, "true or false");
+  }
+  return value;
+};
+
 export function matching(pattern: RegExp, description: string): Validator<string> {
   return (value, path) => {
     const text = string(value, path);

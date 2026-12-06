@@ -4,13 +4,13 @@ The Operations Mini App: the webhooks HookFerry received and what happened to th
 
 ## Run it
 
-You need a Delivery service to call: either HookFerry-Backend's services started locally (Delivery listens on `127.0.0.1:8093`), or any Delivery you point `HOOKFERRY_DELIVERY_URL` at. With no Delivery running, the screens show "Couldn't reach HookFerry".
+You need HookFerry-Backend's container stack with its sign-in (`--profile app --profile auth`): Operations calls the BFF through the edge, by default `http://hookferry.localhost:8080` (`HOOKFERRY_DASHBOARD_URL` overrides it). Sign in through the Shell or the edge first, and open the servers as `hookferry.localhost`, so the browser sends the session cookie (see the [root README](../../README.md#running-against-the-backend)). Without a session the screens show the BFF's 401; with no stack running, "Couldn't reach HookFerry".
 
 **Standalone**, with hot reload:
 
 ```bash
-pnpm --filter @hookferry/operations dev        # http://127.0.0.1:5174/operations
-HOOKFERRY_DELIVERY_URL=http://127.0.0.1:30093 pnpm --filter @hookferry/operations dev   # another Delivery
+pnpm --filter @hookferry/operations dev        # http://hookferry.localhost:5174/operations
+HOOKFERRY_DASHBOARD_URL=http://hookferry.localhost:32100 pnpm --filter @hookferry/operations dev   # another stack's edge
 ```
 
 **Through the Shell**, as production composes it, from production builds:
@@ -18,19 +18,19 @@ HOOKFERRY_DELIVERY_URL=http://127.0.0.1:30093 pnpm --filter @hookferry/operation
 ```bash
 pnpm build
 pnpm --filter @hookferry/operations preview    # Operations' build on 127.0.0.1:5174
-pnpm --filter @hookferry/shell preview         # the Shell on http://127.0.0.1:5173, in another terminal
+pnpm --filter @hookferry/shell preview         # the Shell on http://hookferry.localhost:5173, in another terminal
 ```
 
 How the composition works:
 - The Shell's dev and preview servers send `/apps/operations/` to Operations' preview server (`HOOKFERRY_OPERATIONS_URL` overrides it), so `/config/remotes.json` resolves on one origin.
-- They also send `/api/delivery` to Delivery, because a federated Mini App's requests go to the Shell page's origin.
+- They also send `/api/` and `/auth/` to the stack's edge, because a federated Mini App's requests go to the Shell page's origin.
 - `pnpm --filter @hookferry/shell dev` works the same way, against Operations' build.
 - Hot reload of Operations inside the Shell is not available yet (ADR 0002, L1 and F2).
 
 **The development proxy:**
 - It is only Vite's development and preview configuration, never the production routing: that is the edge (S13), and the BFF from M1-1.
 - The servers listen on 127.0.0.1 only.
-- `HOOKFERRY_DELIVERY_URL` and `HOOKFERRY_OPERATIONS_URL` are read from the environment or a git-ignored `.env` file in the app's folder. They never reach the browser's code.
+- `HOOKFERRY_DASHBOARD_URL` and `HOOKFERRY_OPERATIONS_URL` are read from the environment or a git-ignored `.env` file in the app's folder. They never reach the browser's code.
 
 ## Screens
 

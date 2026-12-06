@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CORRELATION_HEADER, getJson } from "./index";
+import { CORRELATION_HEADER, CSRF_HEADER, csrfToken, getJson, postJson } from "./index";
 
 const ORIGIN = "http://127.0.0.1:5173";
 
@@ -369,5 +369,88 @@ describe("getJson: error responses", () => {
       ok: false,
       error: { kind: "network", message: "Failed to fetch", correlationId: sentId(fetchMock) },
     });
+  });
+});
+
+describe("postJson: the CSRF token", () => {
+  function stubCookies(cookie: string) {
+    vi.stubGlobal("document", { cookie });
+  }
+
+  it("sends the XSRF-TOKEN cookie's value in X-XSRF-TOKEN, with the same guarantees as getJson", async () => {
+    stubCookies("other=1; XSRF-TOKEN=a%2Fb%3Dc-1; HOOKFERRY_THEME=x");
+    const fetchMock = stubFetch(Response.json({ providerSignedOut: true }));
+
+    const result = await postJson<{ providerSignedOut: boolean }>("/api/auth/logout");
+
+    expect(result).toEqual({ ok: true, data: { providerSignedOut: true } });
+    expect(sentInit(fetchMock)).toMatchObject({
+      method: "POST",
+      credentials: "same-origin",
+      redirect: "manual",
+    });
+    expect(sentInit(fetchMock).body).toBeUndefined();
+    expect((sentInit(fetchMock).headers as Record<string, string>)[CSRF_HEADER]).toBe("a/b=c-1");
+    expect(sentId(fetchMock)).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it.each([
+    ["no cookie at all", ""],
+    ["another cookie only", "HOOKFERRY_THEME=x"],
+    ["an empty token", "XSRF-TOKEN="],
+    ["a cookie whose name only ends with it", "MY-XSRF-TOKEN=abc"],
+  ])("sends no CSRF header with %s, so the BFF refuses the request", async (_, cookie) => {
+    stubCookies(cookie);
+    const fetchMock = stubFetch(Response.json({}));
+
+    await postJson("/api/auth/logout");
+
+    expect(sentInit(fetchMock).headers).not.toHaveProperty(CSRF_HEADER);
+  });
+
+  it("never sends the CSRF token on a GET", async () => {
+    stubCookies("XSRF-TOKEN=abc");
+    const fetchMock = stubFetch(Response.json({}));
+
+    await getJson("/api/session");
+
+    expect(sentInit(fetchMock).headers).not.toHaveProperty(CSRF_HEADER);
+  });
+
+  it("reads no token where there is no document", () => {
+    expect(csrfToken()).toBeUndefined();
+  });
+
+  it("returns the BFF's 403 as an http error with its Problem Details", async () => {
+    const fetchMock = stubFetch(
+      new Response(
+        JSON.stringify({
+          type: "urn:hookferry:problem:csrf-token-invalid",
+          title: "Forbidden",
+          status: 403,
+        }),
+        { status: 403, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    );
+
+    const result = await postJson("/api/auth/logout");
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        kind: "http",
+        status: 403,
+        problem: { type: "urn:hookferry:problem:csrf-token-invalid" },
+      },
+    });
+  });
+
+  it("refuses a path outside /api/, as getJson does", async () => {
+    stubFetch(Response.json({}));
+
+    await expect(postJson("/auth/realms/hookferry/protocol/openid-connect/logout")).rejects.toThrow(
+      "api-client only calls same-origin /api/ paths",
+    );
   });
 });

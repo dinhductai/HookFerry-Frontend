@@ -25,7 +25,7 @@ Packages are consumed as TypeScript source by the apps' Vite builds, so they hav
 
 ```bash
 pnpm install --frozen-lockfile        # install exactly what pnpm-lock.yaml records
-pnpm --filter @hookferry/shell dev    # Shell on http://127.0.0.1:5173; Operations from its preview server (below)
+pnpm --filter @hookferry/shell dev    # Shell on http://hookferry.localhost:5173; Operations from its preview server (below)
 pnpm --filter @hookferry/operations dev    # Operations standalone, with hot reload
 
 pnpm format:check                     # Prettier (pnpm format fixes it)
@@ -40,21 +40,26 @@ Development servers listen on `127.0.0.1` only.
 
 ## Running against the backend
 
-The screens call Delivery's query API (HookFerry-Backend, S9) through a development proxy, so the browser only ever calls its own origin, as it will through the edge:
+The screens call the BFF through a development proxy, so the browser only ever calls its own origin, as it does through the edge. Since M1-3 the proxy goes to the edge of HookFerry-Backend's container stack (`--profile app --profile auth`), never straight to a service: every API call needs the BFF's session, and the sign-in runs through Keycloak there.
 
 | Server | Proxies | Default target | Override |
 | --- | --- | --- | --- |
-| Operations `dev` and `preview` (5174) | `/api/delivery` | `http://127.0.0.1:8093` (Delivery) | `HOOKFERRY_DELIVERY_URL` |
-| Shell `dev` and `preview` (5173) | `/api/delivery` | `http://127.0.0.1:8093` | `HOOKFERRY_DELIVERY_URL` |
+| Shell `dev` and `preview` (5173) | `/api/`, `/auth/` | `http://hookferry.localhost:8080` (the edge) | `HOOKFERRY_DASHBOARD_URL` |
 | Shell `dev` and `preview` (5173) | `/apps/operations/` | `http://127.0.0.1:5174` (Operations' `preview`) | `HOOKFERRY_OPERATIONS_URL` |
+| Operations `dev` and `preview` (5174) | `/api/` | `http://hookferry.localhost:8080` (the edge) | `HOOKFERRY_DASHBOARD_URL` |
 
 ```bash
-pnpm --filter @hookferry/operations dev                    # standalone: http://127.0.0.1:5174/operations
-
 pnpm build                                                 # through the Shell, from production builds:
 pnpm --filter @hookferry/operations preview                # terminal 1
-pnpm --filter @hookferry/shell preview                     # terminal 2: http://127.0.0.1:5173/operations
+pnpm --filter @hookferry/shell preview                     # terminal 2: http://hookferry.localhost:5173/operations
+
+pnpm --filter @hookferry/operations dev                    # standalone: http://hookferry.localhost:5174/operations
 ```
+
+**Signing in during development:**
+- Open the servers as `hookferry.localhost`, never `127.0.0.1`: the BFF's session cookie belongs to that host name, whatever the port, and the browser resolves it to this machine.
+- The Shell's Sign in button goes to the BFF through the proxy. Keycloak and the BFF then send the browser to the edge's own address (`HOOKFERRY_DASHBOARD_URL` in the backend's `.env`), so the sign-in ends on the edge's Shell. Go back to port 5173 or 5174 afterwards: the session cookie is already there.
+- Operations standalone has no sign-in page: sign in through the Shell or the edge first. Without a session its screens show the BFF's 401.
 
 - **Where the overrides come from:** the environment, or a git-ignored `.env` file in the app's folder. They are read only by the Vite config and never reach the browser's code.
 - **Development only.** This is not the production routing: in containers, HookFerry-Backend's edge routes (S13), and the BFF from M1-1.

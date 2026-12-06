@@ -107,7 +107,7 @@ Every third-party version is pinned exactly in the `catalog` of `pnpm-workspace.
 
 ## Continuous integration
 
-GitHub Actions runs the install, format check, lint, type-check, tests and build on every pull request and every push to `main` (`.github/workflows/ci.yml`). A second job builds both images and runs the smoke test above; nothing is pushed to a registry. Dependabot keeps the pinned actions current.
+GitHub Actions runs the install, format check, lint, type-check, tests and build on every pull request and every push to `main` (`.github/workflows/ci.yml`). A second job builds both images and runs the smoke test above; nothing is pushed to a registry. Dependabot proposes updates of the pinned actions and of the images' base images, each reviewed by hand.
 
 ## Contributing
 

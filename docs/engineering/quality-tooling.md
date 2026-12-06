@@ -9,6 +9,7 @@ Proposed on 28 Nov 2026 and approved for S10 on 29 Nov 2026. Versions were check
 | Vitest with Testing Library, jest-dom and jsdom | Active since S10 |
 | GitHub Actions build | Active since S10; first run on the S10 pull request |
 | Dependabot for GitHub Actions | Active since S10 |
+| Dependabot for the images' base images | Active since S14 |
 | `eslint-plugin-jsx-a11y` | Skipped until it officially supports ESLint 10; no dependency overrides |
 
 ## Commands
@@ -65,4 +66,9 @@ Accessibility is not linted while `eslint-plugin-jsx-a11y` lacks ESLint 10 suppo
 
 ## Dependabot
 
-`.github/dependabot.yml` checks the GitHub Actions weekly and opens one grouped pull request (`ci:` commits) that updates each SHA and its version comment. npm dependencies are not covered; they change only through reviewed catalog updates.
+`.github/dependabot.yml` checks weekly and opens one grouped pull request per entry, reviewed and merged by hand:
+
+- **GitHub Actions** (`ci:` commits): each SHA and its version comment.
+- **Base images** (`build:` commits, since S14): the `node` and `nginx` images of `apps/shell/Dockerfile` and `apps/operations/Dockerfile`, tag and digest together. A tag rebuilt upstream is expected to get a pull request for its new digest alone, but that is not yet confirmed: GitHub's documentation does not say so. Node majors and Nginx minors and majors are ignored: a new LTS or stable branch is taken by hand. CI's `images` job builds and smoke-tests both images on every such pull request. The `images` job also pulls a pinned Nginx image for the resources the smoke test must leave alone; Dependabot does not read workflow scripts, and that image only needs to exist, so it is updated by hand when needed.
+
+npm dependencies are not covered; they change only through reviewed catalog updates.

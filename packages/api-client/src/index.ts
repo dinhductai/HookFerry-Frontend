@@ -63,6 +63,13 @@ export const REQUEST_TIMEOUT_MILLIS = 10_000;
 /** Statuses that carry a Location to follow; other 3xx (300, 304) are reported as http errors. */
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
+/** Options of a call: the caller's abort signal, the response's contract check, and the timeout (10 s by default). */
+export type RequestOptions<T> = {
+  signal?: AbortSignal;
+  validate?: Validator<T>;
+  timeoutMillis?: number;
+};
+
 /**
  * GETs JSON from a same-origin `/api/` path, with a new correlation ID for the call.
  *
@@ -74,20 +81,59 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
  * field that failed. Without it, `T` is only the caller's expectation. A call that takes longer than `timeoutMillis`
  * (10 s by default) is aborted and returned as a network error; the caller's `signal` aborts it too.
  */
-export async function getJson<T>(
+export function getJson<T>(path: string, options: RequestOptions<T> = {}): Promise<ApiResult<T>> {
+  return send("GET", path, options);
+}
+
+/**
+ * POSTs to a same-origin `/api/` path, without a body, and reads a JSON answer, as {@link getJson} does. The request
+ * carries the CSRF token the BFF set in the `XSRF-TOKEN` cookie, in the `X-XSRF-TOKEN` header (M1-3); without that
+ * cookie it is sent without the header, and the BFF refuses it with 403.
+ */
+export function postJson<T>(path: string, options: RequestOptions<T> = {}): Promise<ApiResult<T>> {
+  return send("POST", path, options);
+}
+
+/** The cookie in which the BFF hands the CSRF token to the page, and the header in which the page sends it back. */
+export const CSRF_COOKIE = "XSRF-TOKEN";
+export const CSRF_HEADER = "X-XSRF-TOKEN";
+
+/** The CSRF token from the page's cookies, or undefined when the BFF has not set one yet. */
+export function csrfToken(): string | undefined {
+  const cookies = typeof document === "undefined" ? "" : document.cookie;
+  for (const pair of cookies.split(";")) {
+    const [name, ...value] = pair.trim().split("=");
+    if (name === CSRF_COOKIE && value.length > 0) {
+      const token = decodeURIComponent(value.join("="));
+      return token === "" ? undefined : token;
+    }
+  }
+  return undefined;
+}
+
+async function send<T>(
+  method: "GET" | "POST",
   path: string,
-  options: { signal?: AbortSignal; validate?: Validator<T>; timeoutMillis?: number } = {},
+  options: RequestOptions<T>,
 ): Promise<ApiResult<T>> {
   const apiPath = toSameOriginApiPath(path);
   const sentId = crypto.randomUUID();
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    [CORRELATION_HEADER]: sentId,
+  };
+  const token = method === "GET" ? undefined : csrfToken();
+  if (token !== undefined) {
+    headers[CSRF_HEADER] = token;
+  }
 
   let response: Response;
   try {
     response = await fetch(apiPath, {
-      method: "GET",
+      method,
       credentials: "same-origin",
       redirect: "manual",
-      headers: { Accept: "application/json", [CORRELATION_HEADER]: sentId },
+      headers,
       signal: withTimeout(options.signal, options.timeoutMillis ?? REQUEST_TIMEOUT_MILLIS),
     });
   } catch (cause) {
@@ -261,3 +307,4 @@ function messageOf(cause: unknown): string {
 
 export { ContractViolation, parseInstant } from "./contract";
 export * from "./delivery";
+export * from "./session";

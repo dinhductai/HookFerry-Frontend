@@ -16,6 +16,17 @@ The only way the apps call the backend. It is bundled into each app at build tim
 
   A response that fails becomes `invalid-response` naming the field, never its value. Fields the contract does not declare are dropped.
 - **Checked Problem Details.** Fields are kept only with the expected type, format and length (`parseProblem`), because the UI shows them as text.
+- **CSRF token on every POST** (M1-3). `postJson` reads the BFF's `XSRF-TOKEN` cookie and sends it as `X-XSRF-TOKEN`; a GET never carries it. Without the cookie the request goes without the header, and the BFF answers 403 `csrf-token-invalid`.
+- **No token in the browser.** The BFF's session cookie is `HttpOnly`: the client never reads it, and no call returns an access, refresh or ID token.
+
+## The BFF's sign-in and session (since M1-3)
+
+| Function | What it does |
+| --- | --- |
+| `getSession({ signal })` | `GET /api/session`: `{ username, roles }`, or a 401 `http` error without a session (503 when the session store is down) |
+| `signOut()` | `POST /api/auth/logout` with the CSRF header: ends the BFF's session and Keycloak's, and answers `{ providerSignedOut }`, false when Keycloak could not be reached |
+| `signInUrl(returnTo)` | The path to navigate to (never fetch) to sign in: `/api/auth/login?returnTo=…` |
+| `safeReturnTo(path)` | The BFF's own rule for the place to return to: a dashboard path of at most 512 printable ASCII characters, not under `/api`, `/auth` or `/login`; anything else becomes `/` |
 
 ## Delivery's query API (since S12)
 

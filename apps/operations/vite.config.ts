@@ -15,12 +15,18 @@ const shared = {
 };
 
 export default defineConfig(({ mode }) => {
-  // Development only, never the production routing (the edge's job, S13): the browser calls /api/delivery on the
-  // page's own origin, and Vite forwards it to Delivery on this machine. HOOKFERRY_DELIVERY_URL (from the environment
-  // or a git-ignored .env file) overrides the address; it stays in this config and never reaches the browser's code.
+  // Development only, never the production routing (the edge's job, S13): the browser calls /api on the page's own
+  // origin, and Vite forwards it to the container stack's edge, so it goes through the BFF and needs a session (M1-3).
+  // Sign in through the Shell or the edge first, and open this server as http://hookferry.localhost:5174, so the
+  // browser sends the session cookie. HOOKFERRY_DASHBOARD_URL (from the environment or a git-ignored .env file)
+  // overrides the address; it stays in this config and never reaches the browser's code.
   const env = loadEnv(mode, ".", "HOOKFERRY_");
   const proxy = {
-    "/api/delivery": { target: env.HOOKFERRY_DELIVERY_URL ?? "http://127.0.0.1:8093" },
+    // changeOrigin: the edge answers only its own host names.
+    "/api": {
+      target: env.HOOKFERRY_DASHBOARD_URL ?? "http://hookferry.localhost:8080",
+      changeOrigin: true,
+    },
   };
   return {
     // Relative URLs, so the remote's chunks and CSS resolve under whatever prefix serves it (/apps/operations/).

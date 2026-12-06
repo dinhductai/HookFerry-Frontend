@@ -17,15 +17,21 @@ const shared = {
 export default defineConfig(({ mode }) => {
   // Integration mode for development, never the production routing (the edge's job, S13). On one origin, as in
   // production: /apps/operations/ comes from Operations' preview server (a production build, so its remoteEntry.js
-  // works through this origin; see ADR 0002, L1), and /api/delivery from Delivery, since a federated Mini App's
-  // requests go to the Shell page's origin. HOOKFERRY_OPERATIONS_URL and HOOKFERRY_DELIVERY_URL override the targets.
+  // works through this origin; see ADR 0002, L1), and /api and /auth from the container stack's edge (M1-3), so the
+  // dashboard API goes through the BFF with its sign-in, session and CSRF check, as in production. A federated Mini
+  // App's requests go to the Shell page's origin. Open the Shell as http://hookferry.localhost:5173: the session cookie
+  // belongs to the host hookferry.localhost, whatever the port. HOOKFERRY_OPERATIONS_URL and HOOKFERRY_DASHBOARD_URL
+  // override the targets.
   const env = loadEnv(mode, ".", "HOOKFERRY_");
+  const dashboard = env.HOOKFERRY_DASHBOARD_URL ?? "http://hookferry.localhost:8080";
   const proxy = {
     "/apps/operations": {
       target: env.HOOKFERRY_OPERATIONS_URL ?? "http://127.0.0.1:5174",
       rewrite: (path: string) => path.replace(/^\/apps\/operations/, ""),
     },
-    "/api/delivery": { target: env.HOOKFERRY_DELIVERY_URL ?? "http://127.0.0.1:8093" },
+    // changeOrigin: the edge answers only its own host names.
+    "/api": { target: dashboard, changeOrigin: true },
+    "/auth": { target: dashboard, changeOrigin: true },
   };
   return {
     plugins: [

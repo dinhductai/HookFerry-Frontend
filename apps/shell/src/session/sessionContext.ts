@@ -20,6 +20,12 @@ export type SignOutOutcome = "complete" | "partial";
 
 export type SessionContextValue = {
   state: SessionState;
+  /**
+   * Rises each time the session changes identity (M1-4): a sign-in, a sign-out, an expiry, or another user or other
+   * roles after a re-check. Every Mini App slot is keyed by it, so a change unmounts every Mini App and the data it
+   * holds. A re-check that finds the same user, or a session check that fails, leaves it as it is.
+   */
+  epoch: number;
   /** Asks the BFF again; concurrent calls share one request. */
   recheck: () => Promise<void>;
   /** Signs out; resolves with the error when the sign-out failed and the user is still signed in. */

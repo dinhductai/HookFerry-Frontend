@@ -8,6 +8,7 @@ import {
   type EventDetail,
 } from "@hookferry/api-client";
 import { useQuery, useQueryClient, type QueryState } from "@tanstack/react-query";
+import { refusalCheck } from "../queryClient";
 import { isRunFinished } from "./status";
 
 /** Both screens refresh every 2 seconds while there is something to see change (S12 card). */
@@ -61,9 +62,13 @@ function automaticRefreshes<T>(live: (state: QueryState<T>) => boolean) {
  * is in flight, and the request is aborted when the screen closes.
  */
 export function useEventList({ paused }: { paused: boolean }) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: eventQueryKeys.list(DEFAULT_EVENT_LIMIT),
-    queryFn: async ({ signal }) => unwrap(await listEvents({ limit: DEFAULT_EVENT_LIMIT, signal })),
+    queryFn: async ({ signal }) => {
+      const kept = refusalCheck(queryClient);
+      return kept(unwrap(await listEvents({ limit: DEFAULT_EVENT_LIMIT, signal })));
+    },
     ...automaticRefreshes((state) => !paused && !isPermanentFailure(state.error)),
   });
 }
@@ -94,7 +99,10 @@ export function useEventDetail(eventId: string) {
   const queryKey = eventQueryKeys.detail(eventId);
   const query = useQuery({
     queryKey,
-    queryFn: async ({ signal }) => unwrap(await getEvent(eventId, { signal })),
+    queryFn: async ({ signal }) => {
+      const kept = refusalCheck(queryClient);
+      return kept(unwrap(await getEvent(eventId, { signal })));
+    },
     gcTime: DETAIL_CACHE_MILLIS,
     ...automaticRefreshes<EventDetail>(
       ({ data, error, dataUpdateCount }) =>

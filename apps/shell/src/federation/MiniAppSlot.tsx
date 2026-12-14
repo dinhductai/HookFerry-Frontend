@@ -1,5 +1,6 @@
 import { Button } from "@hookferry/ui";
 import { Component, lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import { useSession } from "../session/sessionContext";
 import type { MiniAppProps } from "./contract";
 import { loadMiniApp } from "./loadMiniApp";
 
@@ -15,8 +16,12 @@ type MiniAppSlotProps = {
  * Renders a Mini App loaded at runtime inside its own error boundary. If it cannot be loaded or crashes, a
  * fallback with Retry replaces only this slot; the rest of the Shell keeps working. Retry loads the Mini App
  * again without reloading the page.
+ *
+ * The Mini App belongs to one session (M1-4): when the session's epoch changes, it is unmounted and mounted afresh,
+ * so whatever it held, its QueryClient included, is gone, and its requests still in flight are aborted.
  */
 export function MiniAppSlot({ name, label, appProps }: MiniAppSlotProps) {
+  const { epoch } = useSession();
   const [attempt, setAttempt] = useState(0);
   const RemoteApp = useMemo(
     () => lazy(async () => ({ default: await loadMiniApp(name, attempt) })),
@@ -25,7 +30,7 @@ export function MiniAppSlot({ name, label, appProps }: MiniAppSlotProps) {
 
   return (
     <MiniAppBoundary
-      key={attempt}
+      key={`${String(epoch)}:${String(attempt)}`}
       label={label}
       onRetry={() => {
         setAttempt((previous) => previous + 1);

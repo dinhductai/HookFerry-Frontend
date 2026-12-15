@@ -23,7 +23,7 @@ Destructive changes (deleting a project or an endpoint, rotating a token) need a
 
 **Confirmations use shadcn/ui's Dialog on `@radix-ui/react-dialog` 1.3.4** (Q4), in `packages/ui`. It keeps focus inside, closes with Escape and returns focus to its trigger. Delete and rotate ask first; disable and enable do not, as each undoes the other.
 
-**The ingest token is treated as a secret in the UI.** It appears only on the endpoint's own page, never in a list; that page's cache entry is dropped 30 s after it closes, and everything is dropped after a 401 or 403.
+**The ingest token is treated as a secret in the UI.** It appears only on the endpoint's own page, never in a list; every cached response holding it, the project's endpoint list included, is dropped 30 s after its screen closes, and everything is dropped after a 401 or 403.
 
 **The session rules are Operations'** (ADR 0003, M1-4), repeated in Management's own `QueryClient` because apps cannot import each other, and extended to changes: a refused change also forgets everything and aborts the requests in flight.
 

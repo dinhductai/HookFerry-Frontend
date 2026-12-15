@@ -25,7 +25,10 @@ import { refusalCheck } from "./queryClient";
  * it just wrote. Nothing refreshes by itself: configuration changes only when someone changes it.
  */
 
-/** An endpoint's detail holds its ingest token: it leaves the in-memory cache 30 s after its screen is closed. */
+/**
+ * Endpoints hold their ingest tokens, in a project's list as in an endpoint's detail (the list shows none of them):
+ * both leave the in-memory cache 30 s after their screen is closed.
+ */
 const ENDPOINT_CACHE_MILLIS = 30_000;
 
 export const managementKeys = {
@@ -75,6 +78,7 @@ export function useEndpoints(projectId: string, enabled = true) {
     queryKey: managementKeys.endpoints(projectId),
     enabled,
     queryFn: ({ signal }) => read(client, () => listEndpoints(projectId, { signal })),
+    gcTime: ENDPOINT_CACHE_MILLIS,
   });
 }
 

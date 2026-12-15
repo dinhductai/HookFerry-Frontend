@@ -12,6 +12,11 @@ import type {
   ProblemDetails,
   RunDetail,
   CancelReason,
+  Endpoint,
+  EndpointList,
+  EndpointStatus,
+  Project,
+  ProjectList,
   RunStatus,
 } from "./index";
 
@@ -70,5 +75,33 @@ describe("types generated from Delivery's OpenAPI document", () => {
     expectTypeOf<Problem["detail"]>().toEqualTypeOf<string | undefined>();
     expectTypeOf<Problem["correlationId"]>().toEqualTypeOf<string>();
     expectTypeOf<Problem>().toExtend<ProblemDetails>();
+  });
+});
+
+// The same for Management's admin API (M1-5), against docs/api/management-api.md of HookFerry-Backend.
+describe("types generated from Management's OpenAPI document", () => {
+  it("marks every field of a project and an endpoint as present", () => {
+    expectTypeOf<Project>().toEqualTypeOf<{
+      createdAt: string;
+      id: string;
+      name: string;
+      version: number;
+    }>();
+    expectTypeOf<Endpoint>().toEqualTypeOf<{
+      destinationUrl: string;
+      id: string;
+      ingestToken: string;
+      name: string;
+      projectId: string;
+      sourceType: "GENERIC";
+      status: EndpointStatus;
+      version: number;
+    }>();
+    expectTypeOf<EndpointStatus>().toEqualTypeOf<"ACTIVE" | "DISABLED" | "DELETED">();
+  });
+
+  it("types lists as arrays", () => {
+    expectTypeOf<ProjectList["projects"]>().toEqualTypeOf<Project[]>();
+    expectTypeOf<EndpointList["endpoints"]>().toEqualTypeOf<Endpoint[]>();
   });
 });

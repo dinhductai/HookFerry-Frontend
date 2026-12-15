@@ -71,6 +71,12 @@ export type RequestOptions<T> = {
 };
 
 /**
+ * Options of a change (M1-5): a JSON body, and the version the caller read, sent as `If-Match: "<version>"` so the
+ * server refuses the change with 412 if another came first.
+ */
+export type ChangeOptions<T> = RequestOptions<T> & { body?: unknown; ifMatch?: number };
+
+/**
  * GETs JSON from a same-origin `/api/` path, with a new correlation ID for the call.
  *
  * Every response becomes an `ApiResult`: errors are returned, not thrown, and carry the correlation ID that the
@@ -86,12 +92,28 @@ export function getJson<T>(path: string, options: RequestOptions<T> = {}): Promi
 }
 
 /**
- * POSTs to a same-origin `/api/` path, without a body, and reads a JSON answer, as {@link getJson} does. The request
- * carries the CSRF token the BFF set in the `XSRF-TOKEN` cookie, in the `X-XSRF-TOKEN` header (M1-3); without that
- * cookie it is sent without the header, and the BFF refuses it with 403.
+ * POSTs to a same-origin `/api/` path, with an optional JSON body and `If-Match`, and reads a JSON answer, as
+ * {@link getJson} does. The request carries the CSRF token the BFF set in the `XSRF-TOKEN` cookie, in the
+ * `X-XSRF-TOKEN` header (M1-3); without that cookie it is sent without the header, and the BFF refuses it with 403.
  */
-export function postJson<T>(path: string, options: RequestOptions<T> = {}): Promise<ApiResult<T>> {
+export function postJson<T>(path: string, options: ChangeOptions<T> = {}): Promise<ApiResult<T>> {
   return send("POST", path, options);
+}
+
+/** PATCHes a same-origin `/api/` path with the CSRF header, as {@link postJson} does, and reads a JSON answer. */
+export function patchJson<T>(path: string, options: ChangeOptions<T> = {}): Promise<ApiResult<T>> {
+  return send("PATCH", path, options);
+}
+
+/**
+ * DELETEs a same-origin `/api/` path with the CSRF header, as {@link postJson} does. Success is a 204 without a body,
+ * returned as `undefined`; any other 2xx is an `invalid-response` error.
+ */
+export function deleteResource(
+  path: string,
+  options: Omit<ChangeOptions<undefined>, "body" | "validate"> = {},
+): Promise<ApiResult<undefined>> {
+  return send("DELETE", path, options);
 }
 
 /** The cookie in which the BFF hands the CSRF token to the page, and the header in which the page sends it back. */
@@ -112,9 +134,9 @@ export function csrfToken(): string | undefined {
 }
 
 async function send<T>(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
-  options: RequestOptions<T>,
+  options: ChangeOptions<T>,
 ): Promise<ApiResult<T>> {
   const apiPath = toSameOriginApiPath(path);
   const sentId = crypto.randomUUID();
@@ -126,6 +148,17 @@ async function send<T>(
   if (token !== undefined) {
     headers[CSRF_HEADER] = token;
   }
+  if (options.ifMatch !== undefined) {
+    if (!Number.isSafeInteger(options.ifMatch) || options.ifMatch < 1) {
+      throw new RangeError("ifMatch must be a version: a whole number from 1");
+    }
+    headers["If-Match"] = `"${String(options.ifMatch)}"`;
+  }
+  let body: string | undefined;
+  if (options.body !== undefined) {
+    body = JSON.stringify(options.body);
+    headers["Content-Type"] = "application/json";
+  }
 
   let response: Response;
   try {
@@ -134,6 +167,7 @@ async function send<T>(
       credentials: "same-origin",
       redirect: "manual",
       headers,
+      ...(body === undefined ? {} : { body }),
       signal: withTimeout(options.signal, options.timeoutMillis ?? REQUEST_TIMEOUT_MILLIS),
     });
   } catch (cause) {
@@ -161,6 +195,19 @@ async function send<T>(
         correlationId: problem?.correlationId ?? correlationId,
       },
     };
+  }
+  if (method === "DELETE") {
+    return response.status === 204
+      ? { ok: true, data: undefined as T }
+      : {
+          ok: false,
+          error: {
+            kind: "invalid-response",
+            status: response.status,
+            message: `Expected 204 No Content but received ${String(response.status)}`,
+            correlationId,
+          },
+        };
   }
   return readJson(response, correlationId, options.validate);
 }
@@ -307,4 +354,5 @@ function messageOf(cause: unknown): string {
 
 export { ContractViolation, parseInstant } from "./contract";
 export * from "./delivery";
+export * from "./management";
 export * from "./session";

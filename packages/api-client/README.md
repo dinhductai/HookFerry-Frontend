@@ -16,7 +16,7 @@ The only way the apps call the backend. It is bundled into each app at build tim
 
   A response that fails becomes `invalid-response` naming the field, never its value. Fields the contract does not declare are dropped.
 - **Checked Problem Details.** Fields are kept only with the expected type, format and length (`parseProblem`), because the UI shows them as text.
-- **CSRF token on every POST** (M1-3). `postJson` reads the BFF's `XSRF-TOKEN` cookie and sends it as `X-XSRF-TOKEN`; a GET never carries it. Without the cookie the request goes without the header, and the BFF answers 403 `csrf-token-invalid`.
+- **CSRF token on every change** (M1-3): `postJson`, `patchJson` and `deleteResource` (M1-5) read the BFF's `XSRF-TOKEN` cookie and send it as `X-XSRF-TOKEN`; a GET never carries it. Without the cookie the request goes without the header, and the BFF answers 403 `csrf-token-invalid`.
 - **No token in the browser.** The BFF's session cookie is `HttpOnly`: the client never reads it, and no call returns an access, refresh or ID token.
 
 ## The BFF's sign-in and session (since M1-3)
@@ -36,6 +36,23 @@ The only way the apps call the backend. It is bundled into each app at build tim
 | `getEvent(eventId, { signal })` | `GET /api/delivery/events/{eventId}`: one event with its runs and attempts. Check the ID with `isEventId` first |
 
 The contract itself is documented in HookFerry-Backend, `docs/api/delivery-query-api.md`.
+
+## Management's admin API (since M1-5)
+
+Through the BFF's `/api/management` routes. Every change carries the CSRF header and sends the version the caller read as `If-Match: "<version>"`; a 412 (`isVersionMismatch`) means another change came first, so read the resource again. `problemType` gives the Problem Details `type` after `urn:hookferry:problem:`.
+
+| Function | Request |
+| --- | --- |
+| `listProjects()`, `getProject(id)` | `GET /api/management/projects[/{id}]` |
+| `createProject(name)` | `POST /api/management/projects` |
+| `renameProject(project, name)`, `deleteProject(project)` | `PATCH` or `DELETE /api/management/projects/{id}` (a delete answers 204, returned as `undefined`) |
+| `listEndpoints(projectId)` | `GET /api/management/projects/{id}/endpoints` |
+| `getEndpoint(id)` | `GET /api/management/endpoints/{id}`, with its ingest token |
+| `createEndpoint(projectId, { name, destinationUrl })` | `POST /api/management/projects/{id}/endpoints` |
+| `editEndpoint(endpoint, { name?, destinationUrl? })`, `deleteEndpoint(endpoint)` | `PATCH` or `DELETE /api/management/endpoints/{id}` |
+| `changeEndpoint(endpoint, "disable" \| "enable" \| "rotate-token")` | `POST /api/management/endpoints/{id}/<action>` |
+
+The contract itself is documented in HookFerry-Backend, `docs/api/management-api.md`. IDs are checked to be UUIDs before any call.
 
 ## The OpenAPI snapshots and the generated types
 

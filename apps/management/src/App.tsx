@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Route, Routes } from "react-router";
 import { BasePathContext } from "./basePath";
 import type { MiniAppProps } from "./contract";
+import { ProjectPage } from "./projects/ProjectPage";
 import { ProjectsPage } from "./projects/ProjectsPage";
 import { createManagementQueryClient } from "./queryClient";
 import "./index.css";
@@ -31,6 +32,7 @@ export default function App({ basePath, onUnauthorized }: MiniAppProps) {
         <div data-mini-app="management" className="flex flex-col gap-6">
           <Routes>
             <Route index element={<ProjectsPage />} />
+            <Route path="projects/:projectId" element={<ProjectPage />} />
             <Route path="*" element={<NotFound basePath={basePath} />} />
           </Routes>
         </div>

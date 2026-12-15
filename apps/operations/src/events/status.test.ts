@@ -18,6 +18,7 @@ describe("run statuses", () => {
     ["IN_PROGRESS", "In progress", "info"],
     ["SUCCEEDED", "Succeeded", "success"],
     ["FAILED", "Failed", "danger"],
+    ["CANCELLED", "Cancelled", "neutral"],
   ] as const)("shows %s as %s with the %s tone", (status, label, tone) => {
     expect(runLook(status)).toMatchObject({ label, tone });
   });
@@ -26,12 +27,12 @@ describe("run statuses", () => {
     expect(runLook(undefined)).toMatchObject({ label: "No run", tone: "neutral" });
   });
 
-  it("treats only Succeeded and Failed as finished", () => {
+  it("treats only Succeeded, Failed and Cancelled as finished", () => {
     expect(
-      ["QUEUED", "IN_PROGRESS", "SUCCEEDED", "FAILED"].map((s) =>
+      ["QUEUED", "IN_PROGRESS", "SUCCEEDED", "FAILED", "CANCELLED"].map((s) =>
         isRunFinished(s as RunDetail["status"]),
       ),
-    ).toEqual([false, false, true, true]);
+    ).toEqual([false, false, true, true, true]);
   });
 });
 
@@ -83,6 +84,7 @@ describe("detail polling", () => {
     runId: "7a2b91c4-0d1e-4f2a-9b3c-4d5e6f708192",
     kind: "INITIAL",
     status,
+    cancelReason: status === "CANCELLED" ? "ENDPOINT_DISABLED" : null,
     attemptCount: 0,
     createdAt: "2026-11-30T07:32:07.130Z",
     finishedAt: null,
@@ -99,6 +101,7 @@ describe("detail polling", () => {
   it("stops once every run has succeeded or failed", () => {
     expect(detailPolling(event([run("SUCCEEDED")]), 1)).toBe("finished");
     expect(detailPolling(event([run("FAILED"), run("SUCCEEDED")]), 1)).toBe("finished");
+    expect(detailPolling(event([run("CANCELLED")]), 1)).toBe("finished");
   });
 
   it("polls an event with no run a limited number of times", () => {

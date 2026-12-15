@@ -42,7 +42,7 @@ The contract itself is documented in HookFerry-Backend, `docs/api/delivery-query
 | File | What it is |
 | --- | --- |
 | `openapi/delivery.json` | Delivery's OpenAPI 3.1 document (`GET /v3/api-docs`), with sorted keys |
-| `openapi/delivery.source.json` | The HookFerry-Backend commit it came from, currently `2c8188a` (S9) |
+| `openapi/delivery.source.json` | The HookFerry-Backend commit it came from, currently `51b3749` (M1-5) |
 | `src/generated/delivery.ts` | Types generated from the snapshot by openapi-typescript. Do not edit |
 
 Prettier and ESLint skip both artefacts, because reformatting them would break the checks below.

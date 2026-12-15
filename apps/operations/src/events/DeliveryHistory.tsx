@@ -3,7 +3,7 @@ import { CopyButton, Icon, StatusBadge, cn, statusToneClasses } from "@hookferry
 import type { ReactNode } from "react";
 import { formatDuration, formatPreciseTime, shortId } from "./format";
 import { BytesView, Chip, HeaderTable } from "./parts";
-import { attemptLook, runLook } from "./status";
+import { attemptLook, CANCEL_REASON_LABELS, runLook } from "./status";
 
 /** Every run in the backend's order (newest first), each with its attempts in order. */
 export function DeliveryHistory({ runs }: { runs: readonly RunDetail[] }) {
@@ -72,8 +72,15 @@ function RunSection({ run }: { run: RunDetail }) {
           </span>
         </p>
       </div>
+      {run.cancelReason !== null && (
+        <p className="border-b px-4 py-3 text-sm">
+          Cancelled before it was sent: {CANCEL_REASON_LABELS[run.cancelReason]}.
+        </p>
+      )}
       {run.attempts.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-muted-foreground">No attempt yet.</p>
+        <p className="px-4 py-3 text-sm text-muted-foreground">
+          {run.status === "CANCELLED" ? "No attempt was made." : "No attempt yet."}
+        </p>
       ) : (
         <ol className="px-4 pt-3.5 pb-1">
           {run.attempts.map((attempt, index) => (

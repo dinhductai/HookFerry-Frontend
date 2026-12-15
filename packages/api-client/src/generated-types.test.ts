@@ -11,6 +11,7 @@ import type {
   LatestRun,
   ProblemDetails,
   RunDetail,
+  CancelReason,
   RunStatus,
 } from "./index";
 
@@ -42,7 +43,14 @@ describe("types generated from Delivery's OpenAPI document", () => {
   });
 
   it("lists every run status and attempt outcome", () => {
-    expectTypeOf<RunStatus>().toEqualTypeOf<"QUEUED" | "IN_PROGRESS" | "SUCCEEDED" | "FAILED">();
+    expectTypeOf<RunStatus>().toEqualTypeOf<
+      "QUEUED" | "IN_PROGRESS" | "SUCCEEDED" | "FAILED" | "CANCELLED"
+    >();
+    expectTypeOf<CancelReason>().toEqualTypeOf<
+      "ENDPOINT_DISABLED" | "ENDPOINT_DELETED" | "DESTINATION_CHANGED"
+    >();
+    expectTypeOf<RunDetail["cancelReason"]>().toEqualTypeOf<CancelReason | null>();
+    expectTypeOf<LatestRun["cancelReason"]>().toEqualTypeOf<CancelReason | null>();
     expectTypeOf<AttemptOutcome>().toEqualTypeOf<
       "SUCCEEDED" | "HTTP_ERROR" | "TIMEOUT" | "CONNECTION_ERROR" | "BLOCKED" | "INTERRUPTED"
     >();

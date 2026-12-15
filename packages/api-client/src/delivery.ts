@@ -31,6 +31,7 @@ export type AttemptDetail = Schemas["AttemptDetail"];
 export type HeaderLine = Schemas["HeaderLine"];
 export type EncodedBytes = Schemas["EncodedBytes"];
 export type RunStatus = RunDetail["status"];
+export type CancelReason = NonNullable<RunDetail["cancelReason"]>;
 export type AttemptOutcome = NonNullable<AttemptDetail["outcome"]>;
 
 /** Every run status; the `Record` makes the compiler insist on all of them. */
@@ -39,6 +40,14 @@ export const RUN_STATUSES: Record<RunStatus, true> = {
   IN_PROGRESS: true,
   SUCCEEDED: true,
   FAILED: true,
+  CANCELLED: true,
+};
+
+/** Why a run was cancelled before it was sent (M1-5); `null` unless the run is CANCELLED. */
+export const CANCEL_REASONS: Record<CancelReason, true> = {
+  ENDPOINT_DISABLED: true,
+  ENDPOINT_DELETED: true,
+  DESTINATION_CHANGED: true,
 };
 
 /** Every attempt outcome; `null` (an attempt in flight) is checked separately. */
@@ -60,6 +69,7 @@ const MAX_EVENT_LIMIT = 200;
 const count = integer(0);
 const httpStatus = integer(100, 599);
 const runStatus = oneOf(RUN_STATUSES);
+const cancelReason = nullable(oneOf(CANCEL_REASONS));
 const attemptOutcome = nullable(oneOf(ATTEMPT_OUTCOMES));
 
 const encodedBytes: Validator<EncodedBytes> = object<EncodedBytes>({
@@ -82,6 +92,7 @@ const latestRun: Validator<LatestRun> = object<LatestRun>({
   runId: uuid,
   kind: string,
   status: runStatus,
+  cancelReason,
   attemptCount: count,
   lastAttempt: nullable(lastAttempt),
 });
@@ -116,6 +127,7 @@ const runDetail: Validator<RunDetail> = object<RunDetail>({
   runId: uuid,
   kind: string,
   status: runStatus,
+  cancelReason,
   attemptCount: count,
   createdAt: timestamp,
   finishedAt: nullable(timestamp),

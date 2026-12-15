@@ -100,10 +100,10 @@ Each app's image (`apps/*/Dockerfile`) builds from the repository root, without 
 ```bash
 docker build --tag hookferry-shell:local --file apps/shell/Dockerfile .
 docker build --tag hookferry-operations:local --file apps/operations/Dockerfile .
-docker build --tag hookferry-management:local --file apps/management/Dockerfile .
+docker build --tag hookferry-management-ui:local --file apps/management/Dockerfile .
 ```
 
-- **Other tags** work through `HOOKFERRY_SHELL_IMAGE` and `HOOKFERRY_OPERATIONS_IMAGE` there. A new Operations build replaces its container alone; the Shell and the edge keep running (HookFerry-Backend's README, "Stop, and replace one container").
+- **Other tags** work through `HOOKFERRY_SHELL_IMAGE`, `HOOKFERRY_OPERATIONS_IMAGE` and `HOOKFERRY_MANAGEMENT_UI_IMAGE` there. The UI image is `hookferry-management-ui`, because `hookferry-management` is the backend's Management service. A new Operations build replaces its container alone; the Shell and the edge keep running (HookFerry-Backend's README, "Stop, and replace one container").
 - **Smoke test.** `sh scripts/smoke-test-images.sh` builds the three images and runs each under the hardening that Compose file applies: user 101, a read-only root, no capabilities, no new privileges, 64 MiB. It checks the pages served and their `Cache-Control`, and that a request's query string does not reach the log. It pushes nothing, and runs from Git Bash on Windows too.
   - **What it removes.** Each run has its own ID and removes only what it created: its containers, and its images tagged `smoke-<run ID>`.
   - **`IMAGE_TAG=local`** keeps both images under that tag if they pass, ready for HookFerry-Backend.

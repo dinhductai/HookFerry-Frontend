@@ -9,7 +9,8 @@
 # - IMAGE_TAG unset: the images are tagged smoke-<run ID>, and removed at the end if the tag still names this run's
 #   build.
 # - IMAGE_TAG=<tag>: the images are tagged hookferry-shell:<tag>, hookferry-operations:<tag> and
-#   hookferry-management:<tag> and kept if all pass, for example IMAGE_TAG=local for HookFerry-Backend's Compose file. A run that fails removes the images it built.
+#   hookferry-management-ui:<tag> and kept if all pass, for example IMAGE_TAG=local for HookFerry-Backend's Compose
+#   file. A run that fails removes the images it built. (hookferry-management is the backend's Management service.)
 # Either way, the run stops before building anything if one of its tags already exists: it never replaces one.
 set -eu
 
@@ -47,9 +48,19 @@ fail() {
   exit 1
 }
 
-for name in shell operations management; do
-  if docker image inspect "hookferry-$name:$tag" >/dev/null 2>&1; then
-    fail "hookferry-$name:$tag already exists; remove it or choose another IMAGE_TAG"
+# image_name <app>: the image's name. Management's UI is hookferry-management-ui: HookFerry-Backend's Management
+# service is already hookferry-management.
+image_name() {
+  case $1 in
+    management) echo hookferry-management-ui ;;
+    *) echo "hookferry-$1" ;;
+  esac
+}
+
+for app in shell operations management; do
+  name=$(image_name "$app")
+  if docker image inspect "$name:$tag" >/dev/null 2>&1; then
+    fail "$name:$tag already exists; remove it or choose another IMAGE_TAG"
   fi
 done
 
@@ -69,7 +80,7 @@ fetch() {
 check() {
   name=$1
   shift
-  image="hookferry-$name:$tag"
+  image="$(image_name "$name"):$tag"
   docker build --tag "$image" --file "apps/$name/Dockerfile" .
   created_images="$created_images $image=$(docker image inspect --format '{{.Id}}' "$image")"
 

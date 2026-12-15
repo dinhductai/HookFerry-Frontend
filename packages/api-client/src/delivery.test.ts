@@ -28,6 +28,7 @@ function summary(overrides: Record<string, unknown> = {}): Record<string, unknow
       runId: RUN_ID,
       kind: "INITIAL",
       status: "SUCCEEDED",
+      cancelReason: null,
       attemptCount: 1,
       lastAttempt: {
         attemptNumber: 1,
@@ -78,6 +79,7 @@ function detail(overrides: Record<string, unknown> = {}): Record<string, unknown
         runId: RUN_ID,
         kind: "INITIAL",
         status: "IN_PROGRESS",
+        cancelReason: null,
         attemptCount: 2,
         createdAt: "2026-11-30T07:32:07.130Z",
         finishedAt: null,
@@ -182,6 +184,21 @@ describe("listEvents", () => {
     expect(result).toEqual({ ok: true, data: expected });
   });
 
+  it("accepts a cancelled run with its reason (M1-5)", async () => {
+    const cancelled = {
+      ...(summary().latestRun as object),
+      status: "CANCELLED",
+      cancelReason: "DESTINATION_CHANGED",
+      attemptCount: 0,
+      lastAttempt: null,
+    };
+    stubJson({ events: [summary({ latestRun: cancelled })] });
+
+    const result = await listEvents();
+
+    expect(result).toEqual({ ok: true, data: { events: [summary({ latestRun: cancelled })] } });
+  });
+
   it.each([
     ["a list that is not an object", [], "$ is not an object"],
     ["a missing events array", {}, "$.events is not an array"],
@@ -196,6 +213,24 @@ describe("listEvents", () => {
         events: [summary({ latestRun: { ...(summary().latestRun as object), status: "PAUSED" } })],
       },
       "$.events[0].latestRun.status is not one of",
+    ],
+    [
+      "an unknown cancel reason",
+      {
+        events: [
+          summary({ latestRun: { ...(summary().latestRun as object), cancelReason: "PAUSED" } }),
+        ],
+      },
+      "$.events[0].latestRun.cancelReason is not one of",
+    ],
+    [
+      "a run without its cancel reason field",
+      {
+        events: [
+          summary({ latestRun: { ...(summary().latestRun as object), cancelReason: undefined } }),
+        ],
+      },
+      "$.events[0].latestRun.cancelReason is not one of",
     ],
     [
       "an event ID that is not a UUID",

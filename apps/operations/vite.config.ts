@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
-// Development servers listen on 127.0.0.1 only; 5173 is the Shell, 5174 Operations.
+// Development servers listen on 127.0.0.1 only; 5173 is the Shell, 5174 Operations, 5175 Management.
 const server = { host: "127.0.0.1", port: 5174, strictPort: true };
 
 // One copy of each in the page: the Shell provides them, the Mini Apps consume them.

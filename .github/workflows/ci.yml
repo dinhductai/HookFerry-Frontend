@@ -78,7 +78,7 @@ jobs:
           { docker image inspect --format '{{.Id}}' hookferry-shell:existing
             docker inspect --format '{{.Id}}' hookferry-smoke-shell; } > "$RUNNER_TEMP/existing.txt"
 
-      - name: Build and smoke-test the Shell and Operations images
+      - name: Build and smoke-test the Shell, Operations and Management images
         run: sh scripts/smoke-test-images.sh
 
       # The failure path: a run whose tag already exists stops before building. Then nothing the smoke tests did not

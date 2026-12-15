@@ -70,6 +70,7 @@ describe("Events list: loading, data and empty states", () => {
               runId: OTHER_EVENT_ID,
               kind: "INITIAL",
               status: "FAILED",
+              cancelReason: null,
               attemptCount: 1,
               lastAttempt: lastAttempt({ outcome: "HTTP_ERROR", statusCode: 500 }),
             },
@@ -80,6 +81,7 @@ describe("Events list: loading, data and empty states", () => {
               runId: OTHER_EVENT_ID,
               kind: "INITIAL",
               status: "IN_PROGRESS",
+              cancelReason: null,
               attemptCount: 1,
               lastAttempt: lastAttempt({ outcome: null, statusCode: null, finishedAt: null }),
             },
@@ -90,6 +92,7 @@ describe("Events list: loading, data and empty states", () => {
               runId: OTHER_EVENT_ID,
               kind: "INITIAL",
               status: "QUEUED",
+              cancelReason: null,
               attemptCount: 0,
               lastAttempt: null,
             },
@@ -100,8 +103,20 @@ describe("Events list: loading, data and empty states", () => {
               runId: OTHER_EVENT_ID,
               kind: "INITIAL",
               status: "FAILED",
+              cancelReason: null,
               attemptCount: 1,
               lastAttempt: lastAttempt({ outcome: "TIMEOUT", statusCode: null }),
+            },
+          }),
+          summary({
+            eventId: "00000000-0000-4000-8000-000000000007",
+            latestRun: {
+              runId: OTHER_EVENT_ID,
+              kind: "INITIAL",
+              status: "CANCELLED",
+              cancelReason: "ENDPOINT_DISABLED",
+              attemptCount: 0,
+              lastAttempt: null,
             },
           }),
           summary({
@@ -129,11 +144,12 @@ describe("Events list: loading, data and empty states", () => {
       ["In progress", "1", "In flight"],
       ["Queued", "0", "—No attempt yet"],
       ["Failed", "1", "Timed out"],
+      ["Cancelled", "0", "—No attempt yet"],
       ["No run", "—No run", "—No attempt yet"],
     ]);
-    expect(cells[5]?.[2]).toBe("Name unknown · 7d1e5a20");
-    expect(cells[5]?.[4]).toBe("—None");
-    expect(cells[5]?.[5]).toBe("0 B");
+    expect(cells[6]?.[2]).toBe("Name unknown · 7d1e5a20");
+    expect(cells[6]?.[4]).toBe("—None");
+    expect(cells[6]?.[5]).toBe("0 B");
     expect(cells[0]?.[5]).toBe("1.2 KiB");
   });
 

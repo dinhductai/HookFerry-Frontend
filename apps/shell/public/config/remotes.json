@@ -1,3 +1,4 @@
 {
-  "operations": "/apps/operations/remoteEntry.js"
+  "operations": "/apps/operations/remoteEntry.js",
+  "management": "/apps/management/remoteEntry.js"
 }

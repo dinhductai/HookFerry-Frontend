@@ -286,6 +286,36 @@ describe("Event detail: delivery history", () => {
     );
   });
 
+  it("shows a cancelled run with its reason and no attempt, and stops refreshing (M1-5)", async () => {
+    const fetchMock = stubApi(() =>
+      json(
+        detail({
+          runs: [
+            run({
+              status: "CANCELLED",
+              cancelReason: "DESTINATION_CHANGED",
+              attemptCount: 0,
+              attempts: [],
+            }),
+          ],
+        }),
+      ),
+    );
+
+    renderOperationsAt(DETAIL_PATH);
+
+    const history = await screen.findByRole("region", { name: /Delivery history/ });
+    expect(within(history).getByText("Cancelled")).toBeInTheDocument();
+    expect(
+      within(history).getByText(
+        "Cancelled before it was sent: The endpoint's destination changed.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(history).getByText("No attempt was made.")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps an empty response body apart from no response", async () => {
     stubApi(() => json(history));
 

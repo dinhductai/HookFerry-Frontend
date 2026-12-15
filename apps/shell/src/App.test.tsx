@@ -99,6 +99,25 @@ describe("Shell App, signed in", () => {
     expect(await screen.findByText(/^Operations v1/)).toBeInTheDocument();
   });
 
+  it("loads Management under /management/* with its own base path, and links both apps in the navigation (M1-5)", async () => {
+    loadMiniAppMock.mockResolvedValue(FakeOperations as ComponentType<MiniAppProps>);
+
+    renderAt("/management/projects/1");
+
+    expect(
+      await screen.findByText("Operations v1 at /management, route /management/projects/1"),
+    ).toBeInTheDocument();
+    expect(loadMiniAppMock).toHaveBeenCalledWith("management", 0);
+    const navigation = within(screen.getByRole("navigation", { name: "Main" }));
+    expect(navigation.getByRole("link", { name: "Management" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(navigation.getByRole("link", { name: "Operations" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
   it("shows a not-found page for an unknown path", async () => {
     renderAt("/nowhere");
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Shell and Operations images and checks each one under the hardening HookFerry-Backend's Compose file
+# Builds the Shell, Operations and Management images and checks each one under the hardening HookFerry-Backend's Compose file
 # applies: user 101, a read-only root with a small /tmp in memory, no capabilities, no new privileges and a 64 MiB
 # memory limit. Pushes nothing. Run from the repository root: sh scripts/smoke-test-images.sh
 #
@@ -8,9 +8,9 @@
 # - Containers are named hookferry-smoke-<app>-<run ID> and removed by the IDs this run created.
 # - IMAGE_TAG unset: the images are tagged smoke-<run ID>, and removed at the end if the tag still names this run's
 #   build.
-# - IMAGE_TAG=<tag>: the images are tagged hookferry-shell:<tag> and hookferry-operations:<tag> and kept if both pass,
-#   for example IMAGE_TAG=local for HookFerry-Backend's Compose file. A run that fails removes the images it built.
-# Either way, the run stops before building anything if one of its two tags already exists: it never replaces one.
+# - IMAGE_TAG=<tag>: the images are tagged hookferry-shell:<tag>, hookferry-operations:<tag> and
+#   hookferry-management:<tag> and kept if all pass, for example IMAGE_TAG=local for HookFerry-Backend's Compose file. A run that fails removes the images it built.
+# Either way, the run stops before building anything if one of its tags already exists: it never replaces one.
 set -eu
 
 run_id="$(date +%s)-$$"
@@ -47,7 +47,7 @@ fail() {
   exit 1
 }
 
-for name in shell operations; do
+for name in shell operations management; do
   if docker image inspect "hookferry-$name:$tag" >/dev/null 2>&1; then
     fail "hookferry-$name:$tag already exists; remove it or choose another IMAGE_TAG"
   fi
@@ -86,7 +86,7 @@ check() {
     shift 2
   done
 
-  # The server is up by now; Operations answers this path with 404, which is fine here.
+  # The server is up by now; a remote answers this path with 404, which is fine here.
   docker exec "$container" wget -q -O - "http://127.0.0.1:8080/?q=$marker" >/dev/null 2>&1 || true
   if docker logs "$container" 2>&1 | grep -q "$marker"; then
     fail "$name logged a request target"
@@ -96,4 +96,5 @@ check() {
 
 check shell / no-cache /config/remotes.json no-store
 check operations /remoteEntry.js no-store
-echo "Both images passed."
+check management /remoteEntry.js no-store
+echo "All three images passed."

@@ -356,6 +356,19 @@
             "format": "int32",
             "type": "integer"
           },
+          "cancelReason": {
+            "description": "Why the run was cancelled before it was sent (M1-5); null unless CANCELLED",
+            "enum": [
+              "ENDPOINT_DISABLED",
+              "ENDPOINT_DELETED",
+              "DESTINATION_CHANGED",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "kind": {
             "description": "INITIAL; later milestones add other kinds",
             "type": "string"
@@ -380,13 +393,15 @@
               "QUEUED",
               "IN_PROGRESS",
               "SUCCEEDED",
-              "FAILED"
+              "FAILED",
+              "CANCELLED"
             ],
             "type": "string"
           }
         },
         "required": [
           "attemptCount",
+          "cancelReason",
           "kind",
           "lastAttempt",
           "runId",
@@ -444,6 +459,19 @@
             },
             "type": "array"
           },
+          "cancelReason": {
+            "description": "Why the run was cancelled before it was sent (M1-5); null unless CANCELLED",
+            "enum": [
+              "ENDPOINT_DISABLED",
+              "ENDPOINT_DELETED",
+              "DESTINATION_CHANGED",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -469,7 +497,8 @@
               "QUEUED",
               "IN_PROGRESS",
               "SUCCEEDED",
-              "FAILED"
+              "FAILED",
+              "CANCELLED"
             ],
             "type": "string"
           }
@@ -477,6 +506,7 @@
         "required": [
           "attemptCount",
           "attempts",
+          "cancelReason",
           "createdAt",
           "finishedAt",
           "kind",

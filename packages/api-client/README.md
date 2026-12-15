@@ -37,23 +37,26 @@ The only way the apps call the backend. It is bundled into each app at build tim
 
 The contract itself is documented in HookFerry-Backend, `docs/api/delivery-query-api.md`.
 
-## The OpenAPI snapshot and the generated types
+## The OpenAPI snapshots and the generated types
+
+One snapshot per service: `delivery` (since S12) and `management` (since M1-5). The list is in `scripts/services.js`.
 
 | File | What it is |
 | --- | --- |
-| `openapi/delivery.json` | Delivery's OpenAPI 3.1 document (`GET /v3/api-docs`), with sorted keys |
-| `openapi/delivery.source.json` | The HookFerry-Backend commit it came from, currently `51b3749` (M1-5) |
-| `src/generated/delivery.ts` | Types generated from the snapshot by openapi-typescript. Do not edit |
+| `openapi/<service>.json` | The service's OpenAPI 3.1 document (`GET /v3/api-docs`), with sorted keys |
+| `openapi/<service>.source.json` | The HookFerry-Backend commit it came from, currently `51b3749` (M1-5) for both |
+| `src/generated/<service>.ts` | Types generated from the snapshot by openapi-typescript. Do not edit |
 
-Prettier and ESLint skip both artefacts, because reformatting them would break the checks below.
+Prettier and ESLint skip these artefacts, because reformatting them would break the checks below.
 
 ```bash
-pnpm check:api-types                                   # the committed types are what the snapshot generates (CI runs this)
-pnpm --filter @hookferry/api-client generate:types     # regenerate the types from the snapshot
+pnpm check:api-types                                   # the committed types are what the snapshots generate (CI runs this)
+pnpm --filter @hookferry/api-client generate:types     # regenerate every service's types from its snapshot
 
-# Against a Delivery you started yourself (default http://127.0.0.1:8093):
-HOOKFERRY_DELIVERY_URL=http://127.0.0.1:8093 pnpm --filter @hookferry/api-client compare:openapi
-pnpm --filter @hookferry/api-client update:openapi <40-character backend commit> http://127.0.0.1:8093
+# Against a service you started yourself (Delivery on http://127.0.0.1:8093, Management on http://127.0.0.1:8091,
+# or HOOKFERRY_DELIVERY_URL / HOOKFERRY_MANAGEMENT_URL):
+pnpm --filter @hookferry/api-client compare:openapi management
+pnpm --filter @hookferry/api-client update:openapi management <40-character backend commit> http://127.0.0.1:8091
 ```
 
 - **`check:api-types`** needs no backend and no network. It fails with a message if the types are stale.

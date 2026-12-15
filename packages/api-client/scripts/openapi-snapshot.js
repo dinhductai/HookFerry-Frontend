@@ -1,16 +1,18 @@
-// Compares the committed OpenAPI snapshot of Delivery with the document a running Delivery serves, or replaces the
+// Compares a service's committed OpenAPI snapshot with the document the running service serves, or replaces the
 // snapshot with it. Run by hand against a backend you started; CI never needs a running backend.
 //
-//   node scripts/openapi-snapshot.js compare [baseUrl]
-//   node scripts/openapi-snapshot.js update <backendCommit> [baseUrl]
+//   node scripts/openapi-snapshot.js compare <service> [baseUrl]
+//   node scripts/openapi-snapshot.js update <service> <backendCommit> [baseUrl]
 //
-// baseUrl defaults to HOOKFERRY_DELIVERY_URL, then http://127.0.0.1:8093. After "update", regenerate the types.
+// <service> is delivery or management. baseUrl defaults to HOOKFERRY_DELIVERY_URL (http://127.0.0.1:8093) or
+// HOOKFERRY_MANAGEMENT_URL (http://127.0.0.1:8091). After "update", regenerate the types.
 import { readFile, writeFile } from "node:fs/promises";
+import { SERVICES } from "./services.js";
 
-const snapshotUrl = new URL("../openapi/delivery.json", import.meta.url);
-const sourceUrl = new URL("../openapi/delivery.source.json", import.meta.url);
-
-const [command, ...rest] = process.argv.slice(2);
+const [command, serviceName, ...rest] = process.argv.slice(2);
+const service = SERVICES.find((candidate) => candidate.name === serviceName);
+const snapshotUrl = new URL(`../openapi/${serviceName}.json`, import.meta.url);
+const sourceUrl = new URL(`../openapi/${serviceName}.source.json`, import.meta.url);
 
 /** Objects with sorted keys, so the comparison and the stored file do not depend on the server's key order. */
 function sortKeys(value) {
@@ -57,15 +59,21 @@ function describeDifferences(committed, served) {
 }
 
 const baseUrlArgument = command === "update" ? rest[1] : rest[0];
-const baseUrl = baseUrlArgument ?? process.env.HOOKFERRY_DELIVERY_URL ?? "http://127.0.0.1:8093";
+const baseUrl =
+  service && (baseUrlArgument ?? process.env[service.urlVariable] ?? service.defaultUrl);
 
-if (command === "compare") {
+if (!service) {
+  console.error(
+    `Unknown service "${serviceName ?? ""}": use ${SERVICES.map((s) => s.name).join(" or ")}`,
+  );
+  process.exitCode = 2;
+} else if (command === "compare") {
   const committed = JSON.parse(await readFile(snapshotUrl, "utf8"));
   const { url, document } = await fetchDocument(baseUrl);
   if (format(committed) === format(document)) {
-    console.log(`openapi/delivery.json matches ${url.href}`);
+    console.log(`openapi/${serviceName}.json matches ${url.href}`);
   } else {
-    console.error(`openapi/delivery.json differs from ${url.href}:`);
+    console.error(`openapi/${serviceName}.json differs from ${url.href}:`);
     console.error(describeDifferences(committed, document).join("\n"));
     process.exitCode = 1;
   }
@@ -73,7 +81,7 @@ if (command === "compare") {
   const { url, document } = await fetchDocument(baseUrl);
   await writeFile(snapshotUrl, format(document));
   const source = {
-    service: "delivery-service",
+    service: service.service,
     document: "GET /v3/api-docs",
     backendRepository: "https://github.com/dinhductai/HookFerry-Backend",
     backendCommit: rest[0],
@@ -81,12 +89,12 @@ if (command === "compare") {
   };
   await writeFile(sourceUrl, `${JSON.stringify(source, null, 2)}\n`);
   console.log(
-    `Wrote openapi/delivery.json from ${url.href} (backend ${rest[0]}). Now run generate:types.`,
+    `Wrote openapi/${serviceName}.json from ${url.href} (backend ${rest[0]}). Now run generate:types.`,
   );
 } else {
   console.error(
-    "Usage: node scripts/openapi-snapshot.js compare [baseUrl]\n" +
-      "       node scripts/openapi-snapshot.js update <40-character backend commit> [baseUrl]",
+    "Usage: node scripts/openapi-snapshot.js compare <service> [baseUrl]\n" +
+      "       node scripts/openapi-snapshot.js update <service> <40-character backend commit> [baseUrl]",
   );
   process.exitCode = 2;
 }

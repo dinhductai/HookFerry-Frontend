@@ -89,7 +89,7 @@ describe("A project", () => {
     expect(sent.filter((request) => request.method === "POST")).toHaveLength(0);
   });
 
-  it("creates an endpoint and opens its page", async () => {
+  it("creates an endpoint and opens it, showing its ingest URL", async () => {
     const { sent } = stubRequests(({ method, path }) =>
       method === "POST" ? json(endpoint({ version: 1 }), { status: 201 }) : answers(path),
     );
@@ -105,7 +105,9 @@ describe("A project", () => {
     });
     fireEvent.click(within(form).getByRole("button", { name: "Create endpoint" }));
 
-    expect(await screen.findByText(/This page does not exist in Management/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Ingest URL" }),
+    ).toBeInTheDocument();
     expect(sent.find((request) => request.method === "POST")).toMatchObject({
       path: `/api/management/projects/${PROJECT_ID}/endpoints`,
       body: '{"name":"Orders","destinationUrl":"http://echo:8080/orders"}',

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Route, Routes } from "react-router";
 import { BasePathContext } from "./basePath";
 import type { MiniAppProps } from "./contract";
+import { EndpointPage } from "./endpoints/EndpointPage";
 import { ProjectPage } from "./projects/ProjectPage";
 import { ProjectsPage } from "./projects/ProjectsPage";
 import { createManagementQueryClient } from "./queryClient";
@@ -33,6 +34,7 @@ export default function App({ basePath, onUnauthorized }: MiniAppProps) {
           <Routes>
             <Route index element={<ProjectsPage />} />
             <Route path="projects/:projectId" element={<ProjectPage />} />
+            <Route path="endpoints/:endpointId" element={<EndpointPage />} />
             <Route path="*" element={<NotFound basePath={basePath} />} />
           </Routes>
         </div>

@@ -1,7 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, Route, Routes } from "react-router";
+import { BasePathContext } from "./basePath";
 import type { MiniAppProps } from "./contract";
+import { ProjectsPage } from "./projects/ProjectsPage";
 import { createManagementQueryClient } from "./queryClient";
 import "./index.css";
 
@@ -25,11 +27,14 @@ export default function App({ basePath, onUnauthorized }: MiniAppProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <div data-mini-app="management" className="flex flex-col gap-6">
-        <Routes>
-          <Route path="*" element={<NotFound basePath={basePath} />} />
-        </Routes>
-      </div>
+      <BasePathContext value={basePath}>
+        <div data-mini-app="management" className="flex flex-col gap-6">
+          <Routes>
+            <Route index element={<ProjectsPage />} />
+            <Route path="*" element={<NotFound basePath={basePath} />} />
+          </Routes>
+        </div>
+      </BasePathContext>
     </QueryClientProvider>
   );
 }

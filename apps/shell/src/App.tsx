@@ -8,6 +8,12 @@ import { SessionProvider } from "./session/SessionProvider";
 import { useSession } from "./session/sessionContext";
 import { SignInPage } from "./session/SignInPage";
 
+/** The Mini Apps the Shell links to and mounts, in navigation order: manifest name, label and base path. */
+const MINI_APPS = [
+  { name: "operations", label: "Operations", basePath: "/operations" },
+  { name: "management", label: "Management", basePath: "/management" },
+] as const;
+
 /** The Shell with its session context: every page but the sign-in page needs a signed-in user (M1-3). */
 export function App() {
   return (
@@ -45,19 +51,22 @@ function ShellLayout() {
           </Link>
           {signedIn && (
             <nav aria-label="Main" className="flex gap-5">
-              <NavLink
-                to="/operations"
-                className={({ isActive }) =>
-                  cn(
-                    "-mb-px flex items-center border-b-2 text-sm font-medium transition-colors",
-                    isActive
-                      ? "border-foreground text-foreground"
-                      : "border-transparent text-muted-foreground hover:text-foreground",
-                  )
-                }
-              >
-                Operations
-              </NavLink>
+              {MINI_APPS.map((app) => (
+                <NavLink
+                  key={app.name}
+                  to={app.basePath}
+                  className={({ isActive }) =>
+                    cn(
+                      "-mb-px flex items-center border-b-2 text-sm font-medium transition-colors",
+                      isActive
+                        ? "border-foreground text-foreground"
+                        : "border-transparent text-muted-foreground hover:text-foreground",
+                    )
+                  }
+                >
+                  {app.label}
+                </NavLink>
+              ))}
             </nav>
           )}
           {signedIn && (
@@ -141,17 +150,18 @@ function SignedInRoutes() {
   const location = useLocation();
   const session = state.status === "signed-in" ? state.session : undefined;
   // A Mini App's 401: the Shell asks the BFF again, and the sign-in page follows if the session is gone.
-  const operationsProps = useMemo<MiniAppProps | undefined>(
+  const appProps = useMemo(
     () =>
-      session && {
+      session &&
+      MINI_APPS.map((app): MiniAppProps => ({
         contractVersion: 1,
-        basePath: "/operations",
+        basePath: app.basePath,
         session: { username: session.username, roles: session.roles },
         onUnauthorized: () => {
           void recheck();
         },
         telemetry: {},
-      },
+      })),
     [session, recheck],
   );
 
@@ -198,14 +208,18 @@ function SignedInRoutes() {
       return (
         <Routes>
           <Route index element={<Home />} />
-          <Route
-            path="operations/*"
-            element={
-              operationsProps && (
-                <MiniAppSlot name="operations" label="Operations" appProps={operationsProps} />
-              )
-            }
-          />
+          {MINI_APPS.map((app, index) => {
+            const props = appProps?.[index];
+            return (
+              <Route
+                key={app.name}
+                path={`${app.basePath.slice(1)}/*`}
+                element={
+                  props && <MiniAppSlot name={app.name} label={app.label} appProps={props} />
+                }
+              />
+            );
+          })}
           <Route path="*" element={<NotFound />} />
         </Routes>
       );
@@ -221,9 +235,12 @@ function Home() {
           Webhook gateway dashboard. Mini Apps are loaded at runtime from the runtime manifest.
         </p>
       </header>
-      <div>
+      <div className="flex flex-wrap gap-3">
         <Button asChild>
           <Link to="/operations">Open Operations</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link to="/management">Open Management</Link>
         </Button>
       </div>
     </div>

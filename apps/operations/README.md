@@ -44,7 +44,8 @@ How the composition works:
 - **HTTP status codes** are shown apart from the run status: a code alone never decides success.
 - **Missing values** are named, never filled in: `null` shows as "Unknown", "None sent", "Not finished" or "Duration not recorded".
 - **Query strings** keep three cases apart: absent, empty, and masked whole.
-- **Header lines** keep their order and duplicates. Masked values (`***`, `Bearer ***`) are shown exactly as the API returns them, and there is no way to reveal them.
+- **Header lines** keep their order and duplicates. Masked values (`***`, `Bearer ***`) are shown exactly as the API returns them.
+- **Reveal** (M1-7, FR-50): on the event screen, Reveal masked values asks Delivery for the request's headers and query string and each response's headers, unmasked, with a POST that Delivery logs (who asked, never a value). They replace the masked ones in place until Hide, or until the user leaves the event. They are kept in that screen's state only: never in the query cache, storage or the URL. A later refresh of the event keeps them shown.
 - **A run's destination** is never shown: the API does not return it.
 
 **Every data view handles each state:**

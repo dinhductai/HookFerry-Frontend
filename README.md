@@ -81,7 +81,7 @@ The look follows the S12 design review:
 
 Webhook data is untrusted:
 - It renders as text only, never as HTML; lint forbids `dangerouslySetInnerHTML`, `innerHTML`, `eval` and similar.
-- Masked values stay masked.
+- Masked values stay masked until the operator reveals them on one event (M1-7); revealed values live in that screen's state only, never in a cache, storage or the URL.
 - Nothing is stored in the browser or logged.
 
 ## Module Federation

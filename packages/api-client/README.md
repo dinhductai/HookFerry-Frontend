@@ -9,7 +9,7 @@ The only way the apps call the backend. It is bundled into each app at build tim
 - **A correlation ID per call** (`X-Correlation-ID`). Every error carries one: from the Problem Details or the response header when it is in the backend's format, otherwise the one sent.
 - **Errors are returned, not thrown,** as `ApiResult<T>`: `http` (with checked Problem Details), `redirect`, `invalid-response` or `network`. `ApiRequestError` turns one into an exception for TanStack Query; `isTransient` says whether a retry can help (no response, or a 5xx).
 - **A 10-second timeout** on every call, body included (`REQUEST_TIMEOUT_MILLIS`), combined with the caller's `AbortSignal`.
-- **Checked responses.** Generated types are compile-time only, so `listEvents` and `getEvent` also check each response at run time (`src/contract.ts`, `src/delivery.ts`):
+- **Checked responses.** Generated types are compile-time only, so `listEvents`, `getEvent` and `revealEvent` also check each response at run time (`src/contract.ts`, `src/delivery.ts`):
   - required fields are present;
   - `null` appears only where the contract allows it;
   - UUIDs, UTC timestamps, numeric ranges, and the exact run statuses, attempt outcomes and encodings are what they should be.
@@ -34,6 +34,7 @@ The only way the apps call the backend. It is bundled into each app at build tim
 | --- | --- |
 | `listEvents({ limit, signal })` | `GET /api/delivery/events?limit=…` (1 to 200, default 50): the newest events first |
 | `getEvent(eventId, { signal })` | `GET /api/delivery/events/{eventId}`: one event with its runs and attempts. Check the ID with `isEventId` first |
+| `revealEvent(eventId, { signal })` | `POST /api/delivery/events/{eventId}/reveal` (M1-7), with the CSRF header and no body: the values the detail masks, unmasked. Keep the answer in memory only |
 
 The contract itself is documented in HookFerry-Backend, `docs/api/delivery-query-api.md`.
 

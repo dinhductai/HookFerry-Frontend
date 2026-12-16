@@ -1,12 +1,21 @@
-import type { AttemptDetail, RunDetail } from "@hookferry/api-client";
+import type { AttemptDetail, RevealedEvent, RunDetail } from "@hookferry/api-client";
 import { CopyButton, Icon, StatusBadge, cn, statusToneClasses } from "@hookferry/ui";
 import type { ReactNode } from "react";
 import { formatDuration, formatPreciseTime, shortId } from "./format";
 import { BytesView, Chip, HeaderTable } from "./parts";
 import { attemptLook, CANCEL_REASON_LABELS, runLook } from "./status";
 
-/** Every run in the backend's order (newest first), each with its attempts in order. */
-export function DeliveryHistory({ runs }: { runs: readonly RunDetail[] }) {
+/**
+ * Every run in the backend's order (newest first), each with its attempts in order. With `revealed` (M1-7), response
+ * headers show the unmasked values the operator asked for.
+ */
+export function DeliveryHistory({
+  runs,
+  revealed,
+}: {
+  runs: readonly RunDetail[];
+  revealed?: RevealedEvent | undefined;
+}) {
   return (
     <section aria-labelledby="delivery-heading" className="flex flex-col gap-3">
       <h2
@@ -24,7 +33,7 @@ export function DeliveryHistory({ runs }: { runs: readonly RunDetail[] }) {
           No delivery run is recorded for this event yet.
         </p>
       ) : (
-        runs.map((run) => <RunSection key={run.runId} run={run} />)
+        runs.map((run) => <RunSection key={run.runId} run={run} revealed={revealed} />)
       )}
     </section>
   );
@@ -38,7 +47,7 @@ function Time({ instant }: { instant: string }) {
   );
 }
 
-function RunSection({ run }: { run: RunDetail }) {
+function RunSection({ run, revealed }: { run: RunDetail; revealed: RevealedEvent | undefined }) {
   const look = runLook(run.status);
   const headingId = `run-${run.runId}`;
   return (
@@ -87,6 +96,12 @@ function RunSection({ run }: { run: RunDetail }) {
             <AttemptItem
               key={attempt.attemptNumber}
               attempt={attempt}
+              revealedHeaders={
+                revealed?.attempts.find(
+                  (shown) =>
+                    shown.runId === run.runId && shown.attemptNumber === attempt.attemptNumber,
+                )?.responseHeaders
+              }
               hasNext={index < run.attempts.length - 1}
             />
           ))}
@@ -101,7 +116,16 @@ function RunSection({ run }: { run: RunDetail }) {
  * or a slashed circle when blocked), interrupted (pause, with a dashed line to the attempt that took over) and in
  * flight (dashed ring, "Not finished"). Nothing missing is filled in: no duration, finish time or outcome is invented.
  */
-function AttemptItem({ attempt, hasNext }: { attempt: AttemptDetail; hasNext: boolean }) {
+function AttemptItem({
+  attempt,
+  revealedHeaders,
+  hasNext,
+}: {
+  attempt: AttemptDetail;
+  /** This attempt's response headers, unmasked, once the operator has revealed them. */
+  revealedHeaders: AttemptDetail["responseHeaders"] | undefined;
+  hasNext: boolean;
+}) {
   const look = attemptLook(attempt.outcome);
   const inFlight = attempt.outcome === null;
   const noResponse = attempt.responseHeaders === null && attempt.responseExcerpt === null;
@@ -164,12 +188,12 @@ function AttemptItem({ attempt, hasNext }: { attempt: AttemptDetail; hasNext: bo
                 {attempt.responseHeaders.length === 1
                   ? "1 line"
                   : `${String(attempt.responseHeaders.length)} lines`}{" "}
-                · sensitive values masked
+                · {revealedHeaders ? "revealed: not masked" : "sensitive values masked"}
               </>
             }
           >
             <HeaderTable
-              lines={attempt.responseHeaders}
+              lines={revealedHeaders ?? attempt.responseHeaders}
               caption={`Response headers of attempt ${String(attempt.attemptNumber)}`}
             />
           </Disclosure>

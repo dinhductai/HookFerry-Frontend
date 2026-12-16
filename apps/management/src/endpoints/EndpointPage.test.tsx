@@ -39,13 +39,20 @@ describe("An endpoint", () => {
   it("sends only the fields that changed, at the version it read", async () => {
     const { sent } = stubRequests(({ method }) =>
       method === "PATCH"
-        ? json(endpoint({ destinationUrl: "http://echo:8080/new", version: 4 }))
+        ? json(
+            endpoint({
+              destinationHost: "echo:9090",
+              destination: "http://echo:9090/…",
+              version: 4,
+            }),
+          )
         : json(endpoint()),
     );
     renderManagementAt(ENDPOINT_PATH);
-    const field = await screen.findByRole("textbox", { name: "Destination URL" });
+    const field = await screen.findByRole("textbox", { name: "Change destination" });
+    expect(field).toHaveValue("");
 
-    fireEvent.change(field, { target: { value: "http://echo:8080/new" } });
+    fireEvent.change(field, { target: { value: "http://echo:9090/new?key=test-only" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     // The form remounts at the new version, so the notice is looked up again rather than held.
@@ -55,12 +62,31 @@ describe("An endpoint", () => {
     const patch = sent.find((request) => request.method === "PATCH");
     expect(patch).toMatchObject({
       path: API_PATH,
-      body: '{"destinationUrl":"http://echo:8080/new"}',
+      body: '{"destinationUrl":"http://echo:9090/new?key=test-only"}',
     });
     expect(patch?.headers["If-Match"]).toBe('"3"');
-    expect(screen.getByRole("textbox", { name: "Destination URL" })).toHaveValue(
-      "http://echo:8080/new",
+    expect(screen.getByText("http://echo:9090/…")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Change destination" })).toHaveValue("");
+    expect(document.body).not.toHaveTextContent("test-only");
+  });
+
+  it("shows the saved destination only as its host, and sends none when the change field is left empty (M1-7)", async () => {
+    const { sent } = stubRequests(({ method }) =>
+      method === "PATCH" ? json(endpoint({ name: "Payments", version: 4 })) : json(endpoint()),
     );
+    renderManagementAt(ENDPOINT_PATH);
+
+    expect(await screen.findByText("http://echo:8080/…")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("/orders");
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Payments" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Saved.")).toBeInTheDocument();
+    });
+    expect(sent.find((request) => request.method === "PATCH")?.body).toBe('{"name":"Payments"}');
   });
 
   it("after a 412, says why and shows the version the server has now", async () => {

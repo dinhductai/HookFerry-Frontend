@@ -444,6 +444,68 @@
         ],
         "type": "object"
       },
+      "RevealedAttempt": {
+        "description": "An attempt's response header lines, unmasked",
+        "properties": {
+          "attemptNumber": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "responseHeaders": {
+            "items": {
+              "$ref": "#/components/schemas/HeaderLine"
+            },
+            "type": "array"
+          },
+          "runId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attemptNumber",
+          "responseHeaders",
+          "runId"
+        ],
+        "type": "object"
+      },
+      "RevealedEvent": {
+        "description": "The event's masked values, unmasked: request headers, query string and response headers",
+        "properties": {
+          "attempts": {
+            "description": "Each attempt that received a response, with its header lines unmasked",
+            "items": {
+              "$ref": "#/components/schemas/RevealedAttempt"
+            },
+            "type": "array"
+          },
+          "eventId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "headers": {
+            "description": "Every header line in the order received, unmasked",
+            "items": {
+              "$ref": "#/components/schemas/HeaderLine"
+            },
+            "type": "array"
+          },
+          "queryString": {
+            "description": "As received; null when the request had none",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "attempts",
+          "eventId",
+          "headers",
+          "queryString"
+        ],
+        "type": "object"
+      },
       "RunDetail": {
         "description": "A run with its attempts; its destination is never shown",
         "properties": {
@@ -660,6 +722,80 @@
           }
         },
         "summary": "Get one event with every run and attempt",
+        "tags": [
+          "Events"
+        ]
+      }
+    },
+    "/api/delivery/events/{eventId}/reveal": {
+      "post": {
+        "description": "The request's header lines and query string, and each attempt's response header lines, exactly as stored and unmasked (FR-50). A POST, so the BFF checks the CSRF token and nothing prefetches or caches it. Each reveal is logged with the event ID and the operator, never a value. Bodies and excerpts are never masked, so they are not part of the answer.",
+        "operationId": "reveal",
+        "parameters": [
+          {
+            "description": "The event ID",
+            "in": "path",
+            "name": "eventId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevealedEvent"
+                }
+              }
+            },
+            "description": "The unmasked values"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "invalid-event-id: the event ID is not a UUID in its 8-4-4-4-12 form"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "event-not-found: no event with this ID is stored"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "internal-server-error: the request failed; quote its correlationId"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "storage-unavailable: Delivery's database is unavailable"
+          }
+        },
+        "summary": "Reveal one event's masked values",
         "tags": [
           "Events"
         ]

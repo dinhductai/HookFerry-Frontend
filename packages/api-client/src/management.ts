@@ -89,7 +89,8 @@ const endpoint: Validator<Endpoint> = object<Endpoint>({
   sourceType: oneOf(SOURCE_TYPES),
   status: oneOf(ENDPOINT_STATUSES),
   ingestToken,
-  destinationUrl: string,
+  destinationHost: string,
+  destination: string,
   version,
 });
 

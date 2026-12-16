@@ -24,7 +24,7 @@ function answers(path: string) {
 }
 
 describe("A project", () => {
-  it("shows its name and its endpoints with their statuses, never their destinations or tokens", async () => {
+  it("shows its name and its endpoints with their statuses and destination hosts, never a destination or a token", async () => {
     const fetchMock = stubApi(answers);
 
     renderManagementAt(PROJECT_PATH);
@@ -37,7 +37,8 @@ describe("A project", () => {
     );
     expect(within(table).getByText("Active")).toBeInTheDocument();
     expect(within(table).getByText("Disabled")).toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent("http://echo:8080/orders");
+    expect(within(table).getAllByText("echo:8080")).not.toHaveLength(0);
+    expect(document.body).not.toHaveTextContent("http://echo:8080");
     expect(document.body).not.toHaveTextContent(endpoint().ingestToken);
     expect(requestedPaths(fetchMock).sort()).toEqual([
       `/api/management/projects/${PROJECT_ID}`,

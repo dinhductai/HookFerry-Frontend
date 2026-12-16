@@ -18,6 +18,8 @@ import type {
   Project,
   ProjectList,
   RunStatus,
+  RevealedEvent,
+  RevealedAttempt,
 } from "./index";
 
 // These assertions are checked by the type-checker (pnpm typecheck), not at run time: they fail to compile if the
@@ -36,6 +38,15 @@ describe("types generated from Delivery's OpenAPI document", () => {
     expectTypeOf<RunDetail["finishedAt"]>().toEqualTypeOf<string | null>();
     expectTypeOf<EventSummary>().toHaveProperty("bodySize").toEqualTypeOf<number>();
     expectTypeOf<EventDetail["bodySha256"]>().toEqualTypeOf<string>();
+  });
+
+  it("types the reveal's answer (M1-7) with a nullable query string and non-null header lists", () => {
+    expectTypeOf<RevealedEvent["queryString"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<RevealedEvent["headers"]>().toEqualTypeOf<components["schemas"]["HeaderLine"][]>();
+    expectTypeOf<RevealedEvent["attempts"]>().toEqualTypeOf<RevealedAttempt[]>();
+    expectTypeOf<RevealedAttempt["responseHeaders"]>().toEqualTypeOf<
+      components["schemas"]["HeaderLine"][]
+    >();
   });
 
   it("types lists as arrays", () => {
@@ -87,8 +98,10 @@ describe("types generated from Management's OpenAPI document", () => {
       name: string;
       version: number;
     }>();
+    // The destination is write-only (M1-7): an answer holds its host and a display form, never the URL.
     expectTypeOf<Endpoint>().toEqualTypeOf<{
-      destinationUrl: string;
+      destination: string;
+      destinationHost: string;
       id: string;
       ingestToken: string;
       name: string;

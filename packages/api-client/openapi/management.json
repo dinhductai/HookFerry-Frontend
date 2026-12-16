@@ -39,7 +39,10 @@
       },
       "EndpointView": {
         "properties": {
-          "destinationUrl": {
+          "destination": {
+            "type": "string"
+          },
+          "destinationHost": {
             "type": "string"
           },
           "id": {
@@ -76,7 +79,8 @@
           }
         },
         "required": [
-          "destinationUrl",
+          "destination",
+          "destinationHost",
           "id",
           "ingestToken",
           "name",

@@ -99,7 +99,7 @@ function BackToProjects() {
   );
 }
 
-/** Names and statuses only: destinations and tokens appear on each endpoint's own page. */
+/** Names, statuses and destination hosts: tokens appear on each endpoint's own page, and no path or query anywhere. */
 function EndpointTable({ endpoints }: { endpoints: readonly Endpoint[] }) {
   const basePath = useBasePath();
   return (
@@ -110,6 +110,7 @@ function EndpointTable({ endpoints }: { endpoints: readonly Endpoint[] }) {
           <TableHead>Name</TableHead>
           <TableHead>Status</TableHead>
           <TableHead>Source</TableHead>
+          <TableHead>Destination host</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -127,6 +128,9 @@ function EndpointTable({ endpoints }: { endpoints: readonly Endpoint[] }) {
               <EndpointStatusBadge status={endpoint.status} />
             </TableCell>
             <TableCell>Generic</TableCell>
+            <TableCell className="font-mono text-[13px] [overflow-wrap:anywhere]">
+              {endpoint.destinationHost}
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>

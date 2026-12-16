@@ -10,6 +10,7 @@ import {
   EVENT_ID,
   OTHER_EVENT_ID,
   run,
+  RUN_ID,
   SECOND_RUN_ID,
   summary,
 } from "../test/fixtures";
@@ -98,7 +99,7 @@ describe("Event detail: the event", () => {
       ["Via", "1.1 proxy-a"],
       ["Via", "1.1 proxy-b"],
     ]);
-    expect(screen.queryByRole("button", { name: /reveal|show value/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reveal masked values" })).toBeInTheDocument();
   });
 
   it.each([
@@ -182,6 +183,166 @@ describe("Event detail: bodies", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show all 70,000 characters" }));
 
     expect(section("request body").textContent).toHaveLength(70_000);
+  });
+});
+
+describe("Event detail: untrusted text (M1-7)", () => {
+  const markup = "<script>alert(1)</script><img src=x onerror=alert(2)>";
+
+  it("shows markup in header values, the query string and a response excerpt as literal text", async () => {
+    const alert = vi.fn();
+    vi.stubGlobal("alert", alert);
+    stubApi(() =>
+      json(
+        detail({
+          headers: [{ name: "X-Test", value: markup }],
+          queryString: `q=${markup}`,
+          runs: [
+            run({
+              attempts: [
+                attempt({
+                  responseHeaders: [{ name: "X-Reply", value: markup }],
+                  responseExcerpt: { encoding: "utf-8", data: markup, size: 54 },
+                }),
+              ],
+            }),
+          ],
+        }),
+      ),
+    );
+
+    const { container } = renderOperationsAt(DETAIL_PATH);
+
+    const table = await screen.findByRole("table", { name: "Request headers" });
+    expect(within(table).getByText(markup)).toBeInTheDocument();
+    expect(screen.getByText(`q=${markup}`)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Response headers"));
+    fireEvent.click(screen.getByText("Response body"));
+    expect(
+      within(screen.getByRole("table", { name: "Response headers of attempt 1" })).getByText(
+        markup,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "response body of attempt 1" }).textContent).toBe(
+      markup,
+    );
+    expect(container.querySelector("script, img, iframe")).toBeNull();
+    expect(alert).not.toHaveBeenCalled();
+  });
+});
+
+describe("Event detail: revealing masked values (M1-7)", () => {
+  const revealed = {
+    eventId: EVENT_ID,
+    headers: [
+      { name: "Host", value: "127.0.0.1:8091" },
+      { name: "Authorization", value: "Bearer test-only-token" },
+      { name: "X-Test", value: "<script>alert(1)</script>" },
+    ],
+    queryString: "source=github&token=test-only-query&page=2",
+    attempts: [
+      {
+        runId: RUN_ID,
+        attemptNumber: 1,
+        responseHeaders: [
+          { name: "Content-Type", value: "application/json" },
+          { name: "Set-Cookie", value: "s=test-only-cookie" },
+        ],
+      },
+    ],
+  };
+
+  function requestHeaderValues() {
+    const table = screen.getByRole("table", { name: "Request headers" });
+    return within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[1]?.textContent);
+  }
+
+  it("asks for nothing until the operator reveals, then shows every value unmasked, as text", async () => {
+    const fetchMock = stubApi((path) => json(path.endsWith("/reveal") ? revealed : detail()));
+
+    const { container } = renderOperationsAt(DETAIL_PATH);
+
+    const button = await screen.findByRole("button", { name: "Reveal masked values" });
+    expect(requestedPaths(fetchMock)).toEqual([`/api/delivery/events/${EVENT_ID}`]);
+    fireEvent.click(button);
+
+    await screen.findByRole("button", { name: "Hide values" });
+    const call = fetchMock.mock.calls[1];
+    expect(call?.[0]).toBe(`/api/delivery/events/${EVENT_ID}/reveal`);
+    expect(call?.[1]?.method).toBe("POST");
+    expect(call?.[1]?.body).toBeUndefined();
+    expect(requestHeaderValues()).toEqual([
+      "127.0.0.1:8091",
+      "Bearer test-only-token",
+      "<script>alert(1)</script>",
+    ]);
+    expect(screen.getByText("source=github&token=test-only-query&page=2")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Response headers"));
+    const response = screen.getByRole("table", { name: "Response headers of attempt 1" });
+    expect(within(response).getByText("Set-Cookie").nextElementSibling).toHaveTextContent(
+      "s=test-only-cookie",
+    );
+    expect(screen.getByText("Masked values revealed")).toHaveAttribute("role", "status");
+    expect(container.querySelector("script")).toBeNull();
+  });
+
+  it("hides the values again and keeps them nowhere else", async () => {
+    stubApi((path) => json(path.endsWith("/reveal") ? revealed : detail()));
+
+    renderOperationsAt(DETAIL_PATH);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reveal masked values" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hide values" }));
+
+    expect(requestHeaderValues()).toEqual([
+      "127.0.0.1:8091",
+      "Bearer ***",
+      "1.1 proxy-a",
+      "1.1 proxy-b",
+    ]);
+    expect(document.body).not.toHaveTextContent("test-only");
+    expect(window.location.href).not.toContain("test-only");
+    expect(JSON.stringify(window.sessionStorage)).not.toContain("test-only");
+    expect(JSON.stringify(window.localStorage)).not.toContain("test-only");
+  });
+
+  it("keeps the values revealed while the detail refreshes", async () => {
+    const unfinished = detail({ runs: [run({ status: "IN_PROGRESS", finishedAt: null })] });
+    stubApi((path) => json(path.endsWith("/reveal") ? revealed : unfinished));
+
+    renderOperationsAt(DETAIL_PATH);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reveal masked values" }));
+    await screen.findByRole("button", { name: "Hide values" });
+    await act(() => vi.advanceTimersByTimeAsync(4100));
+
+    expect(requestHeaderValues()).toContain("Bearer test-only-token");
+  });
+
+  it("says when the reveal fails, keeps the masked values and offers Try again", async () => {
+    let reveals = 0;
+    stubApi((path) => {
+      if (!path.endsWith("/reveal")) return json(detail());
+      reveals += 1;
+      return reveals === 1
+        ? problem(503, "storage-unavailable", "Delivery's database is unavailable.", "corr-reveal")
+        : json(revealed);
+    });
+
+    renderOperationsAt(DETAIL_PATH);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reveal masked values" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't reveal the masked values");
+    expect(alert).toHaveTextContent("corr-reveal");
+    expect(requestHeaderValues()).toContain("Bearer ***");
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    await screen.findByRole("button", { name: "Hide values" });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

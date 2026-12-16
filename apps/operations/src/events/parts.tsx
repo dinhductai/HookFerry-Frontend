@@ -33,7 +33,8 @@ export function Dash({ label }: { label: string }) {
 
 /**
  * Header lines exactly as the API returns them: in the order received, one row per line, so duplicates stay visible.
- * Sensitive values arrive already masked (`***`, `Bearer ***`) and are shown as they are: there is no way to reveal them.
+ * Sensitive values arrive already masked (`***`, `Bearer ***`); once the operator reveals them (M1-7), the unmasked
+ * lines are passed in instead. Either way every value is rendered as text.
  */
 export function HeaderTable({ lines, caption }: { lines: readonly HeaderLine[]; caption: string }) {
   if (lines.length === 0) {

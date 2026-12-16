@@ -10,6 +10,7 @@ import { LiveStatus } from "./LiveStatus";
 import { ProblemAlert } from "./ProblemAlert";
 import { isPermanentFailure, STALE_AFTER_MILLIS, useEventDetail } from "./queries";
 import { RequestSection } from "./RequestSection";
+import { useReveal } from "./reveal";
 import { latestRunOf, runLook } from "./status";
 import { useFocusOnNavigation } from "./useFocusOnNavigation";
 
@@ -39,6 +40,8 @@ function BackLink() {
 
 function EventDetailView({ eventId }: { eventId: string }) {
   const { query: event, polling } = useEventDetail(eventId);
+  const reveal = useReveal(eventId);
+  const revealed = reveal.state.status === "revealed" ? reveal.state.values : undefined;
   const heading = useRef<HTMLHeadingElement>(null);
   useFocusOnNavigation(heading);
 
@@ -142,8 +145,13 @@ function EventDetailView({ eventId }: { eventId: string }) {
             />
           )}
           <EventOverview event={data} />
-          <DeliveryHistory runs={data.runs} />
-          <RequestSection event={data} />
+          <DeliveryHistory runs={data.runs} revealed={revealed} />
+          <RequestSection
+            event={data}
+            reveal={reveal.state}
+            onReveal={() => void reveal.reveal()}
+            onHide={reveal.hide}
+          />
         </>
       )}
     </section>

@@ -134,7 +134,8 @@ export interface components {
             endpoints: components["schemas"]["EndpointView"][];
         };
         EndpointView: {
-            destinationUrl: string;
+            destination: string;
+            destinationHost: string;
             /** Format: uuid */
             id: string;
             ingestToken: string;

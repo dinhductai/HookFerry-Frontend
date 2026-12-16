@@ -2,6 +2,6 @@
   "service": "management-service",
   "document": "GET /v3/api-docs",
   "backendRepository": "https://github.com/dinhductai/HookFerry-Backend",
-  "backendCommit": "51b374969a684e760f8fd397126defc1309e3b45",
-  "retrievedOn": "2026-12-15"
+  "backendCommit": "46a1c1e9742f30fbeb6996006ca1c3fcc5b96bdd",
+  "retrievedOn": "2026-12-16"
 }

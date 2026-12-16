@@ -113,7 +113,10 @@ function IngestUrl({ endpoint }: { endpoint: Endpoint }) {
 
 type Problems = { name?: string; destinationUrl?: string };
 
-/** Name and destination. Only the fields that changed are sent, at the version this page read. */
+/**
+ * Name and destination. Only the fields that changed are sent, at the version this page read. The saved destination is
+ * write-only (M1-7): the page shows its display form, `https://host/…`, and a new one replaces it whole.
+ */
 function SettingsForm({
   endpoint,
   edit,
@@ -123,7 +126,7 @@ function SettingsForm({
 }) {
   const client = useQueryClient();
   const [problems, setProblems] = useState<Problems>({});
-  const [destination, setDestination] = useState(endpoint.destinationUrl);
+  const [destination, setDestination] = useState("");
   const onSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     edit.reset();
@@ -131,13 +134,13 @@ function SettingsForm({
     const destinationUrl = formText(event.currentTarget, "destinationUrl").trim();
     const refused: Problems = {
       name: nameProblem(name),
-      destinationUrl: destinationProblem(destinationUrl),
+      destinationUrl: destinationUrl === "" ? undefined : destinationProblem(destinationUrl),
     };
     setProblems(refused);
     if (refused.name || refused.destinationUrl) return;
     const fields = {
       ...(name !== endpoint.name ? { name } : {}),
-      ...(destinationUrl !== endpoint.destinationUrl ? { destinationUrl } : {}),
+      ...(destinationUrl !== "" ? { destinationUrl } : {}),
     };
     if (Object.keys(fields).length === 0) return;
     edit.mutate(
@@ -163,13 +166,19 @@ function SettingsForm({
         className="flex flex-col gap-4 rounded-lg border bg-card p-4"
       >
         <Field label="Name" name="name" defaultValue={endpoint.name} problem={problems.name} />
+        <dl className="flex flex-col gap-1.5">
+          <dt className="text-sm font-medium">Destination</dt>
+          <dd className="font-mono text-[13px] [overflow-wrap:anywhere]">{endpoint.destination}</dd>
+          <dd className="text-xs text-muted-foreground">
+            Its path and query are not shown once saved: they may hold credentials.
+          </dd>
+        </dl>
         <Field
-          label="Destination URL"
+          label="Change destination"
           name="destinationUrl"
           type="url"
-          defaultValue={endpoint.destinationUrl}
           problem={problems.destinationUrl}
-          hint="Changing it cancels the deliveries still queued for the old destination; new webhooks go to the new one."
+          hint="Leave it empty to keep the destination. A new URL replaces it whole, cancels the deliveries still queued for the old one, and new webhooks go to the new one."
           onChange={setDestination}
         />
         <LoopbackHint destination={destination} />

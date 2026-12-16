@@ -23,7 +23,8 @@ export function endpoint(overrides: Partial<Endpoint> = {}): Endpoint {
     sourceType: "GENERIC",
     status: "ACTIVE",
     ingestToken: TOKEN,
-    destinationUrl: "http://echo:8080/orders",
+    destinationHost: "echo:8080",
+    destination: "http://echo:8080/…",
     version: 3,
     ...overrides,
   };

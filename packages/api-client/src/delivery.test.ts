@@ -6,6 +6,7 @@ import {
   isEventId,
   isTransient,
   listEvents,
+  revealEvent,
   type ApiError,
   type EventDetail,
   type EventList,
@@ -423,6 +424,67 @@ describe("getEvent", () => {
     const result = await getEvent(EVENT_ID, { signal: AbortSignal.abort() });
 
     expect(result).toMatchObject({ ok: false, error: { kind: "network" } });
+  });
+});
+
+describe("revealEvent", () => {
+  const revealed = {
+    eventId: EVENT_ID,
+    headers: [
+      { name: "Authorization", value: "Bearer test-only-secret" },
+      { name: "X-Test", value: "<script>alert(1)</script>" },
+    ],
+    queryString: "token=test-only",
+    attempts: [
+      { runId: RUN_ID, attemptNumber: 2, responseHeaders: [{ name: "Set-Cookie", value: "s=1" }] },
+    ],
+  };
+
+  it("posts no body with the CSRF header and returns the checked values, in the order received", async () => {
+    vi.stubGlobal("document", { cookie: "XSRF-TOKEN=csrf-1" });
+    const fetchMock = stubJson({ ...revealed, extra: 1 });
+
+    const result = await revealEvent(EVENT_ID);
+
+    expect(result).toEqual({ ok: true, data: revealed });
+    const [path, init] = fetchMock.mock.calls[0] ?? [];
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    expect(path).toBe(`/api/delivery/events/${EVENT_ID}/reveal`);
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBeUndefined();
+    expect(headers["X-XSRF-TOKEN"]).toBe("csrf-1");
+    expect(headers).not.toHaveProperty("Content-Type");
+  });
+
+  it.each([
+    ["a missing query string", { queryString: undefined }, "$.queryString"],
+    [
+      "an attempt without its run",
+      { attempts: [{ attemptNumber: 1, responseHeaders: [] }] },
+      "runId",
+    ],
+    [
+      "an attempt with null headers",
+      { attempts: [{ runId: RUN_ID, attemptNumber: 1, responseHeaders: null }] },
+      "responseHeaders",
+    ],
+  ])("reports %s as a broken contract, without the values", async (_, overrides, field) => {
+    stubJson({ ...revealed, ...overrides });
+
+    const result = await revealEvent(EVENT_ID);
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: "invalid-response", message: expect.stringContaining(field) as string },
+    });
+    expect(JSON.stringify(result)).not.toContain("test-only");
+  });
+
+  it("refuses an ID that is not a UUID without calling the API", () => {
+    const fetchMock = stubJson(revealed);
+
+    expect(() => revealEvent("../events")).toThrow(RangeError);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

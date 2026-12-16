@@ -12,7 +12,7 @@ import {
   type Validator,
 } from "./contract";
 import type { components } from "./generated/delivery";
-import { getJson, type ApiResult } from "./index";
+import { getJson, postJson, type ApiResult } from "./index";
 
 /*
  * Delivery's query API (since S9): the stored webhooks with their delivery runs and attempts. The types come from the
@@ -30,6 +30,8 @@ export type RunDetail = Schemas["RunDetail"];
 export type AttemptDetail = Schemas["AttemptDetail"];
 export type HeaderLine = Schemas["HeaderLine"];
 export type EncodedBytes = Schemas["EncodedBytes"];
+export type RevealedEvent = Schemas["RevealedEvent"];
+export type RevealedAttempt = Schemas["RevealedAttempt"];
 export type RunStatus = RunDetail["status"];
 export type CancelReason = NonNullable<RunDetail["cancelReason"]>;
 export type AttemptOutcome = NonNullable<AttemptDetail["outcome"]>;
@@ -149,6 +151,19 @@ export const eventDetail: Validator<EventDetail> = object<EventDetail>({
   runs: arrayOf(runDetail),
 });
 
+const revealedAttempt: Validator<RevealedAttempt> = object<RevealedAttempt>({
+  runId: uuid,
+  attemptNumber: integer(1),
+  responseHeaders: arrayOf(headerLine),
+});
+
+export const revealedEvent: Validator<RevealedEvent> = object<RevealedEvent>({
+  eventId: uuid,
+  headers: arrayOf(headerLine),
+  queryString: nullable(string),
+  attempts: arrayOf(revealedAttempt),
+});
+
 /** Whether `value` is an event ID the API accepts: a UUID in its 8-4-4-4-12 form, in either case. */
 export function isEventId(value: string): boolean {
   return UUID_PATTERN.test(value);
@@ -178,6 +193,25 @@ export function getEvent(
   }
   return getJson(`/api/delivery/events/${eventId}`, {
     validate: eventDetail,
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+}
+
+/**
+ * `POST /api/delivery/events/{eventId}/reveal` (M1-7): the values the detail masks, unmasked, exactly as stored: the
+ * request's header lines and query string, and the response header lines of each attempt that received a response.
+ * A POST with the CSRF header and no body; Delivery logs who asked, never a value. Keep the answer in memory only, for
+ * as long as it is shown: never in a cache, storage or the URL. Throws for an ID that is not a UUID.
+ */
+export function revealEvent(
+  eventId: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<ApiResult<RevealedEvent>> {
+  if (!isEventId(eventId)) {
+    throw new RangeError("eventId must be a UUID");
+  }
+  return postJson(`/api/delivery/events/${eventId}/reveal`, {
+    validate: revealedEvent,
     ...(options.signal ? { signal: options.signal } : {}),
   });
 }

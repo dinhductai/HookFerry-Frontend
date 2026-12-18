@@ -354,5 +354,6 @@ function messageOf(cause: unknown): string {
 
 export { ContractViolation, parseInstant } from "./contract";
 export * from "./delivery";
+export * from "./ingestion";
 export * from "./management";
 export * from "./session";

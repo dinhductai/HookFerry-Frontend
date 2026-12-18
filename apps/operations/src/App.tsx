@@ -4,6 +4,7 @@ import { Link, Route, Routes } from "react-router";
 import type { MiniAppProps } from "./contract";
 import { EventDetailPage } from "./events/EventDetailPage";
 import { EventListPage } from "./events/EventListPage";
+import { PendingIngestionBanner } from "./PendingIngestionBanner";
 import { createOperationsQueryClient } from "./queryClient";
 import "./index.css";
 
@@ -30,6 +31,7 @@ export default function App({ basePath, onUnauthorized }: MiniAppProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <div data-mini-app="operations" className="flex flex-col gap-6">
+        <PendingIngestionBanner />
         <Routes>
           <Route index element={<EventListPage />} />
           <Route path="events/:eventId" element={<EventDetailPage />} />

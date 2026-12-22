@@ -96,6 +96,7 @@ Facts that shaped them:
       - The Shell keeps a session *epoch* that rises when the session changes identity: a sign-in, a sign-out, an expiry, or another user or other roles after a re-check. A re-check that finds the same user, or fails, leaves it alone. Every Mini App slot is keyed by the epoch, so a change unmounts every Mini App with its QueryClient, and TanStack Query aborts their requests (requirements 1 and 2). The Shell also re-checks the session when the tab becomes visible again, to notice a sign-out or another user in another tab.
       - After a 401 or 403, Operations' client cancels every query in flight, so their `AbortSignal`s abort the requests (requirement 2). Each refusal raises a *generation*; a query function started in an earlier generation throws the refusal instead of returning its answer, so a late success never reaches the cache (requirement 3).
       - Tests: `apps/shell/src/session/sessionScope.test.tsx` (two Mini App slots, a session change with requests in flight, the same user, a failed re-check, a sign-out in another tab) and `apps/operations/src/queryClient.test.ts` (cancellation after a 401 or 403 but not a 5xx, a late success after a refusal, a query started after it).
+  - **Built in M1-12:** the labelled formatted view for JSON bodies. It re-indents the received text token by token instead of re-serialising it, so large numbers and duplicate keys stay as received; Raw stays the default.
   - **Still open:** F2 (federated hot-reload development) and the server-side timeouts (TD-23).
 
 ## Verification

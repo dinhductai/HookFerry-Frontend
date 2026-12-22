@@ -36,8 +36,8 @@ How the composition works:
 
 | Route | Shows |
 | --- | --- |
-| `/operations` | The latest 50 events, newest first, in the backend's order. For each: run status, short event ID (the link; the whole row opens the event; a button copies the full ID), endpoint name or "Name unknown", time received, content type, size, attempts, and the last HTTP status |
-| `/operations/events/:eventId` | The overview (IDs, times, source IP, content type, size, SHA-256, delivery state), every run with its attempts on a timeline, and the request: query string, header lines and body |
+| `/operations` | 50 events a page, newest first, in the backend's order; **Older events** opens the next page (`?before=<cursor>`), Back or **Newest events** returns (M1-12). For each: run status, short event ID (the link; the whole row opens the event; a button copies the full ID), endpoint name or "Name unknown", time received, content type, size, attempts, the last HTTP status, and the last attempt's latency |
+| `/operations/events/:eventId` | The overview (IDs, times, source IP, content type, size, SHA-256, delivery state), every run with its attempts on a timeline, and the request: query string, header lines and body. The body can be copied, downloaded as the exact stored bytes, and, when it is JSON, shown indented (M1-12) |
 
 **What is shown, and how:**
 - **Statuses** always have text and an icon, never colour alone: Queued, In progress, Succeeded, Failed, Cancelled (with its reason, M1-5), No run; Succeeded, HTTP error, Timed out, Connection error, Blocked, Interrupted, In flight.
@@ -99,7 +99,8 @@ Shared, Delivery-agnostic components come from `@hookferry/ui`: `StatusBadge`, `
 
 ## Limitations
 
-- **No paging, filtering or search yet:** the list shows the latest 50 (backend TD-42).
+- **No filtering, search or total count.** Generic webhooks have no event type or delivery ID to show; GitHub's arrive in M3.
+- **Formatted JSON** is offered up to 1 Mi characters and 32 levels deep; past that, a small untrusted body could ask for a huge indentation.
 - **Strict enums.** An enum value the snapshot does not know (a new run status or outcome) makes a response invalid until the snapshot and types are updated.
 - **Polling adds delay.** A webhook appears after Delivery has stored it plus up to one 2-second poll. S12 measured 0.76 to 1.71 s; that is not a guarantee.
 - **Standalone deep links.** The standalone production build (`preview`) serves `/operations` but not deep links such as `/operations/events/…`, because its asset URLs are relative for federation. Standalone deep links work with `dev`, and federated ones always work.

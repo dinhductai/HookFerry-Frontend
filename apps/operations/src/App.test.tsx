@@ -10,7 +10,7 @@ afterEach(() => {
 
 describe("Operations App inside a host router", () => {
   it("renders the events list at its mount point", async () => {
-    stubApi(() => json({ events: [summary()] }));
+    stubApi(() => json({ nextCursor: null, events: [summary()] }));
 
     renderOperationsAt("/operations");
 
@@ -22,7 +22,7 @@ describe("Operations App inside a host router", () => {
   });
 
   it("navigates to an event inside the router that mounts it", async () => {
-    stubApi(() => json({ events: [summary()] }));
+    stubApi(() => json({ nextCursor: null, events: [summary()] }));
     renderOperationsAt("/operations");
 
     fireEvent.click(await screen.findByRole("link", { name: EVENT_ID }));
@@ -33,7 +33,7 @@ describe("Operations App inside a host router", () => {
   });
 
   it("shows a not-found message for an unknown nested path, with a way back", () => {
-    stubApi(() => json({ events: [] }));
+    stubApi(() => json({ nextCursor: null, events: [] }));
 
     renderOperationsAt("/operations/no/such/page");
 

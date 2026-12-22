@@ -48,7 +48,7 @@ function Time({ instant }: { instant: string }) {
 }
 
 function RunSection({ run, revealed }: { run: RunDetail; revealed: RevealedEvent | undefined }) {
-  const look = runLook(run.status);
+  const look = runLook(run);
   const headingId = `run-${run.runId}`;
   return (
     <section aria-labelledby={headingId} className="rounded-lg border bg-card">

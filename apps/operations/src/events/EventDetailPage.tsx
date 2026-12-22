@@ -47,7 +47,7 @@ function EventDetailView({ eventId }: { eventId: string }) {
 
   const data = event.data;
   const refreshFailed = data !== undefined && event.error !== null;
-  const look = data ? runLook(latestRunOf(data)?.status) : undefined;
+  const look = data ? runLook(latestRunOf(data)) : undefined;
 
   return (
     <section aria-labelledby="event-heading" className="flex flex-col gap-6">

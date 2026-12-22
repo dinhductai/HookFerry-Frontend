@@ -60,10 +60,10 @@ describe("types generated from Delivery's OpenAPI document", () => {
 
   it("lists every run status and attempt outcome", () => {
     expectTypeOf<RunStatus>().toEqualTypeOf<
-      "QUEUED" | "IN_PROGRESS" | "SUCCEEDED" | "FAILED" | "CANCELLED"
+      "QUEUED" | "IN_PROGRESS" | "SUCCEEDED" | "FAILED" | "EXHAUSTED" | "CANCELLED"
     >();
     expectTypeOf<CancelReason>().toEqualTypeOf<
-      "ENDPOINT_DISABLED" | "ENDPOINT_DELETED" | "DESTINATION_CHANGED"
+      "ENDPOINT_DISABLED" | "ENDPOINT_DELETED" | "DESTINATION_CHANGED" | "ENDPOINT_UNKNOWN"
     >();
     expectTypeOf<RunDetail["cancelReason"]>().toEqualTypeOf<CancelReason | null>();
     expectTypeOf<LatestRun["cancelReason"]>().toEqualTypeOf<CancelReason | null>();

@@ -19,6 +19,7 @@ describe("run statuses", () => {
     ["IN_PROGRESS", "In progress", "info"],
     ["SUCCEEDED", "Succeeded", "success"],
     ["FAILED", "Failed", "danger"],
+    ["EXHAUSTED", "Exhausted", "danger"],
     ["CANCELLED", "Cancelled", "neutral"],
   ] as const)("shows %s as %s with the %s tone", (status, label, tone) => {
     expect(runLook({ status, attemptCount: 0 })).toMatchObject({ label, tone });
@@ -38,10 +39,10 @@ describe("run statuses", () => {
 
   it("treats every status but Queued and In progress as finished", () => {
     expect(
-      ["QUEUED", "IN_PROGRESS", "SUCCEEDED", "FAILED", "CANCELLED"].map((s) =>
+      ["QUEUED", "IN_PROGRESS", "SUCCEEDED", "FAILED", "EXHAUSTED", "CANCELLED"].map((s) =>
         isRunFinished(s as RunDetail["status"]),
       ),
-    ).toEqual([false, false, true, true, true]);
+    ).toEqual([false, false, true, true, true, true]);
   });
 });
 

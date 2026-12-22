@@ -1,7 +1,7 @@
 # The Shell image. Build from the repository root: docker build -f apps/shell/Dockerfile .
 # Images are pinned to a version tag and its verified multi-platform index digest.
 
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
+FROM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
 WORKDIR /workspace
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable pnpm
@@ -12,7 +12,7 @@ RUN pnpm fetch
 COPY . .
 RUN pnpm install --prefer-offline --frozen-lockfile && pnpm --filter @hookferry/shell build
 
-FROM nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+FROM nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
 COPY apps/shell/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /workspace/apps/shell/dist /usr/share/nginx/html
 USER nginx

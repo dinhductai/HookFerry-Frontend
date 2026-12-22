@@ -101,7 +101,7 @@ export function EventTable({ events }: { events: readonly EventSummary[] }) {
 
 function EventRow({ event }: { event: EventSummary }) {
   const run = event.latestRun;
-  const look = runLook(run?.status);
+  const look = runLook(run);
   const response = lastResponse(run?.lastAttempt);
   const latency = run?.lastAttempt?.durationMillis ?? null;
   return (

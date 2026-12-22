@@ -31,6 +31,7 @@ function summary(overrides: Record<string, unknown> = {}): Record<string, unknow
       status: "SUCCEEDED",
       cancelReason: null,
       attemptCount: 1,
+      nextAttemptAt: null,
       lastAttempt: {
         attemptNumber: 1,
         startedAt: "2026-11-30T07:32:07.140Z",
@@ -83,6 +84,7 @@ function detail(overrides: Record<string, unknown> = {}): Record<string, unknown
         status: "IN_PROGRESS",
         cancelReason: null,
         attemptCount: 2,
+        nextAttemptAt: null,
         createdAt: "2026-11-30T07:32:07.130Z",
         finishedAt: null,
         attempts: [
@@ -203,6 +205,7 @@ describe("listEvents", () => {
       status: "CANCELLED",
       cancelReason: "DESTINATION_CHANGED",
       attemptCount: 0,
+      nextAttemptAt: null,
       lastAttempt: null,
     };
     stubJson({ nextCursor: null, events: [summary({ latestRun: cancelled })] });

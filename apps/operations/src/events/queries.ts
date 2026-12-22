@@ -87,7 +87,7 @@ export type DetailPolling = "polling" | "finished" | "no-run";
 /**
  * Whether an event's detail is still worth refreshing:
  * - "polling" while a run is queued or in progress, or while the event has no run yet (at most 30 answers);
- * - "finished" once every run has succeeded or failed: nothing in it changes any more;
+ * - "finished" once every run has ended: nothing in it changes any more;
  * - "no-run" when the event still has no run after 30 answers.
  */
 export function detailPolling(event: EventDetail, answers: number): DetailPolling {

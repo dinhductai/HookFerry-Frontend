@@ -42,14 +42,16 @@ export const RUN_STATUSES: Record<RunStatus, true> = {
   IN_PROGRESS: true,
   SUCCEEDED: true,
   FAILED: true,
+  EXHAUSTED: true,
   CANCELLED: true,
 };
 
-/** Why a run was cancelled before it was sent (M1-5); `null` unless the run is CANCELLED. */
+/** Why a run was cancelled (M1-5); `null` unless the run is CANCELLED. */
 export const CANCEL_REASONS: Record<CancelReason, true> = {
   ENDPOINT_DISABLED: true,
   ENDPOINT_DELETED: true,
   DESTINATION_CHANGED: true,
+  ENDPOINT_UNKNOWN: true,
 };
 
 /** Every attempt outcome; `null` (an attempt in flight) is checked separately. */
@@ -97,6 +99,7 @@ const latestRun: Validator<LatestRun> = object<LatestRun>({
   status: runStatus,
   cancelReason,
   attemptCount: count,
+  nextAttemptAt: nullable(timestamp),
   lastAttempt: nullable(lastAttempt),
 });
 
@@ -133,6 +136,7 @@ const runDetail: Validator<RunDetail> = object<RunDetail>({
   status: runStatus,
   cancelReason,
   attemptCount: count,
+  nextAttemptAt: nullable(timestamp),
   createdAt: timestamp,
   finishedAt: nullable(timestamp),
   attempts: arrayOf(attemptDetail),

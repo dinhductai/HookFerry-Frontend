@@ -40,7 +40,7 @@ How the composition works:
 | `/operations/events/:eventId` | The overview (IDs, times, source IP, content type, size, SHA-256, delivery state), every run with its attempts on a timeline, and the request: query string, header lines and body. The body can be copied, downloaded as the exact stored bytes, and, when it is JSON, shown indented (M1-12) |
 
 **What is shown, and how:**
-- **Statuses** always have text and an icon, never colour alone: Queued, In progress, Succeeded, Failed, Cancelled (with its reason, M1-5), No run; Succeeded, HTTP error, Timed out, Connection error, Blocked, Interrupted, In flight.
+- **Statuses** always have text and an icon, never colour alone: Queued, Retrying (with the time of the next attempt, M2-1), In progress, Succeeded, Failed, Exhausted (M2-1), Cancelled (with its reason, M1-5), No run; Succeeded, HTTP error, Timed out, Connection error, Blocked, Interrupted, In flight.
 - **HTTP status codes** are shown apart from the run status: a code alone never decides success.
 - **Missing values** are named, never filled in: `null` shows as "Unknown", "None sent", "Not finished" or "Duration not recorded".
 - **Query strings** keep three cases apart: absent, empty, and masked whole.

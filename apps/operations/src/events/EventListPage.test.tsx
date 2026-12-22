@@ -30,7 +30,9 @@ describe("Events list: loading, data and empty states", () => {
       () =>
         new Promise((resolve) => {
           release = () => {
-            resolve(json({ nextCursor: null, events: [summary({ eventId: OTHER_EVENT_ID }), summary()] }));
+            resolve(
+              json({ nextCursor: null, events: [summary({ eventId: OTHER_EVENT_ID }), summary()] }),
+            );
           };
         }),
     );
@@ -84,7 +86,12 @@ describe("Events list: loading, data and empty states", () => {
               status: "IN_PROGRESS",
               cancelReason: null,
               attemptCount: 1,
-              lastAttempt: lastAttempt({ outcome: null, statusCode: null, finishedAt: null }),
+              lastAttempt: lastAttempt({
+                outcome: null,
+                statusCode: null,
+                finishedAt: null,
+                durationMillis: null,
+              }),
             },
           }),
           summary({
@@ -139,14 +146,14 @@ describe("Events list: loading, data and empty states", () => {
         .getAllByRole("cell")
         .map((cell) => cell.textContent),
     );
-    expect(cells.map((row) => [row[0], row[6], row[7]])).toEqual([
-      ["Succeeded", "1", "200"],
-      ["Failed", "1", "500"],
-      ["In progress", "1", "In flight"],
-      ["Queued", "0", "—No attempt yet"],
-      ["Failed", "1", "Timed out"],
-      ["Cancelled", "0", "—No attempt yet"],
-      ["No run", "—No run", "—No attempt yet"],
+    expect(cells.map((row) => [row[0], row[6], row[7], row[8]])).toEqual([
+      ["Succeeded", "1", "200", "212 ms"],
+      ["Failed", "1", "500", "212 ms"],
+      ["In progress", "1", "In flight", "—Not measured"],
+      ["Queued", "0", "—No attempt yet", "—Not measured"],
+      ["Failed", "1", "Timed out", "212 ms"],
+      ["Cancelled", "0", "—No attempt yet", "—Not measured"],
+      ["No run", "—No run", "—No attempt yet", "—Not measured"],
     ]);
     expect(cells[6]?.[2]).toBe("Name unknown · 7d1e5a20");
     expect(cells[6]?.[4]).toBe("—None");
@@ -181,6 +188,29 @@ describe("Events list: loading, data and empty states", () => {
     expect(await screen.findByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
     expect(screen.getByText("<b>bold</b>")).toBeInTheDocument();
     expect(container.querySelector("img, b")).toBeNull();
+  });
+
+  it("opens the older page from its cursor, and goes back to the newest", async () => {
+    const older = "test_only-cursor";
+    const fetchMock = stubApi((path) =>
+      path.includes("before=")
+        ? json({ nextCursor: null, events: [summary({ eventId: OTHER_EVENT_ID })] })
+        : json({ nextCursor: older, events: [summary()] }),
+    );
+
+    renderOperationsAt("/operations");
+    fireEvent.click(await screen.findByRole("link", { name: "Older events" }));
+
+    expect(await screen.findByRole("link", { name: OTHER_EVENT_ID })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: EVENT_ID })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Older events" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Events" })).toHaveFocus();
+    expect(requestedPaths(fetchMock)).toContain(`${LIST_PATH}&before=${older}`);
+
+    fireEvent.click(screen.getByRole("link", { name: "Newest events" }));
+
+    expect(await screen.findByRole("link", { name: EVENT_ID })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Newest events" })).toBeNull();
   });
 
   it("says there are no events yet when the list is empty", async () => {
@@ -409,7 +439,10 @@ describe("Events list: refused after loading", () => {
       const fetchMock = stubApi(
         sequence(
           () =>
-            json({ nextCursor: null, events: [summary({ endpointName: MARKER, contentType: `${MARKER}/type` })] }),
+            json({
+              nextCursor: null,
+              events: [summary({ endpointName: MARKER, contentType: `${MARKER}/type` })],
+            }),
           () => problem(status, "denied", "Denied"),
         ),
       );
@@ -519,7 +552,9 @@ describe("Events list: errors", () => {
   });
 
   it("refuses a response that does not match the contract, without showing it", async () => {
-    stubApi(() => json({ nextCursor: null, events: [{ eventId: "not-a-uuid", secret: "test-only-marker" }] }));
+    stubApi(() =>
+      json({ nextCursor: null, events: [{ eventId: "not-a-uuid", secret: "test-only-marker" }] }),
+    );
 
     renderOperationsAt("/operations");
 

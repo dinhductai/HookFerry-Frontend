@@ -1,6 +1,7 @@
 import type { EventSummary } from "@hookferry/api-client";
 import { Button, Icon } from "@hookferry/ui";
 import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { describeError, type ErrorView } from "./errors";
 import { EventTable, EventTableSkeleton } from "./EventTable";
 import { formatClockTime } from "./format";
@@ -9,10 +10,18 @@ import { ProblemAlert } from "./ProblemAlert";
 import { isPermanentFailure, STALE_AFTER_MILLIS, useEventList } from "./queries";
 import { useFocusOnNavigation } from "./useFocusOnNavigation";
 
-/** The Events screen: the latest 50 webhooks, newest first, refreshed every 2 seconds. */
+/**
+ * The Events screen: 50 webhooks a page, newest first, refreshed every 2 seconds. The page's cursor is in the URL, so
+ * Back returns to the page before. Each page is a screen of its own: it starts live, and its heading takes the focus.
+ */
 export function EventListPage() {
+  const before = useSearchParams()[0].get("before") ?? undefined;
+  return <EventPage key={before ?? ""} before={before} />;
+}
+
+function EventPage({ before }: { before: string | undefined }) {
   const [paused, setPaused] = useState(false);
-  const events = useEventList({ paused });
+  const events = useEventList({ paused, before });
   const heading = useRef<HTMLHeadingElement>(null);
   useFocusOnNavigation(heading);
 
@@ -47,7 +56,7 @@ export function EventListPage() {
             Events
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Webhooks HookFerry received, newest first. Shows the latest 50.
+            Webhooks HookFerry received, newest first, 50 a page.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
@@ -104,12 +113,17 @@ export function EventListPage() {
             />
           )}
           {events.data.events.length === 0 ? (
-            <EmptyEvents />
+            before === undefined ? (
+              <EmptyEvents />
+            ) : (
+              <p className="text-sm text-muted-foreground">No older events.</p>
+            )
           ) : (
             <EventTable events={events.data.events} />
           )}
         </>
       )}
+      <PageLinks before={before} nextCursor={events.data?.nextCursor ?? null} />
     </section>
   );
 }
@@ -126,6 +140,33 @@ function refreshFailureView(view: ErrorView, updatedAt: number, stopped: boolean
       stopped ? "Use Refresh to try again." : "HookFerry keeps trying every 2 seconds."
     } ${view.message}`,
   };
+}
+
+/** Links to the newest page, from any other, and to the next, older one. */
+function PageLinks({
+  before,
+  nextCursor,
+}: {
+  before: string | undefined;
+  nextCursor: string | null;
+}) {
+  if (before === undefined && nextCursor === null) {
+    return null;
+  }
+  return (
+    <nav aria-label="Pages of events" className="flex justify-end gap-2">
+      {before !== undefined && (
+        <Button asChild variant="outline" size="sm">
+          <Link to={{ search: "" }}>Newest events</Link>
+        </Button>
+      )}
+      {nextCursor !== null && (
+        <Button asChild variant="outline" size="sm">
+          <Link to={{ search: `?before=${encodeURIComponent(nextCursor)}` }}>Older events</Link>
+        </Button>
+      )}
+    </nav>
+  );
 }
 
 function EmptyEvents() {

@@ -62,7 +62,7 @@ One snapshot per service: `delivery` (since S12) and `management` (since M1-5). 
 | File | What it is |
 | --- | --- |
 | `openapi/<service>.json` | The service's OpenAPI 3.1 document (`GET /v3/api-docs`), with sorted keys |
-| `openapi/<service>.source.json` | The HookFerry-Backend commit it came from, currently `51b3749` (M1-5) for both |
+| `openapi/<service>.source.json` | The HookFerry-Backend commit it came from, its `backendCommit` |
 | `src/generated/<service>.ts` | Types generated from the snapshot by openapi-typescript. Do not edit |
 
 Prettier and ESLint skip these artefacts, because reformatting them would break the checks below.

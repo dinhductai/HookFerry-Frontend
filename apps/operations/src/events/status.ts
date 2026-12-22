@@ -17,6 +17,7 @@ export const RUN_STATUS_LOOKS: Record<RunStatus, StatusLook> = {
   IN_PROGRESS: { label: "In progress", tone: "info", icon: "half-circle" },
   SUCCEEDED: { label: "Succeeded", tone: "success", icon: "check-circle" },
   FAILED: { label: "Failed", tone: "danger", icon: "x-circle" },
+  EXHAUSTED: { label: "Exhausted", tone: "danger", icon: "x-circle" },
   CANCELLED: { label: "Cancelled", tone: "neutral", icon: "ban" },
 };
 
@@ -25,6 +26,7 @@ export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {
   ENDPOINT_DISABLED: "The endpoint was disabled",
   ENDPOINT_DELETED: "The endpoint was deleted",
   DESTINATION_CHANGED: "The endpoint's destination changed",
+  ENDPOINT_UNKNOWN: "Its endpoint stayed unknown for a day",
 };
 
 /** An event the API reports with no run (`latestRun: null`, or no runs): nothing is inferred. */
@@ -63,7 +65,7 @@ export function attemptLook(outcome: AttemptOutcome | null): StatusLook {
   return outcome === null ? IN_FLIGHT_LOOK : ATTEMPT_OUTCOME_LOOKS[outcome];
 }
 
-/** Whether a run has reached its end: Succeeded, Failed or Cancelled. Queued and In progress runs still change. */
+/** Whether a run has reached its end: Succeeded, Failed, Exhausted or Cancelled. Queued and In progress runs still change. */
 export function isRunFinished(status: RunStatus): boolean {
   return status !== "QUEUED" && status !== "IN_PROGRESS";
 }

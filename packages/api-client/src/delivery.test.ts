@@ -37,6 +37,7 @@ function summary(overrides: Record<string, unknown> = {}): Record<string, unknow
         finishedAt: "2026-11-30T07:32:07.352Z",
         outcome: "SUCCEEDED",
         statusCode: 200,
+        durationMillis: 212,
       },
     },
     ...overrides,
@@ -133,16 +134,16 @@ afterEach(() => {
 
 describe("listEvents", () => {
   it("asks for the latest 50 events by default and returns the checked list", async () => {
-    const fetchMock = stubJson({ events: [summary()] });
+    const fetchMock = stubJson({ nextCursor: null, events: [summary()] });
 
     const result = await listEvents();
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/delivery/events?limit=50");
-    expect(result).toEqual({ ok: true, data: { events: [summary()] } });
+    expect(result).toEqual({ ok: true, data: { nextCursor: null, events: [summary()] } });
   });
 
   it("passes the limit through, and the caller's abort signal aborts the request", async () => {
-    const fetchMock = stubJson({ events: [] });
+    const fetchMock = stubJson({ nextCursor: null, events: [] });
     const controller = new AbortController();
 
     await listEvents({ limit: 10, signal: controller.signal });
@@ -154,8 +155,17 @@ describe("listEvents", () => {
     expect(sent?.aborted).toBe(true);
   });
 
+  it("asks for the page before a cursor, and returns the next one", async () => {
+    const fetchMock = stubJson({ events: [summary()], nextCursor: "test_only-cursor" });
+
+    const result = await listEvents({ before: "a&b" });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/delivery/events?limit=50&before=a%26b");
+    expect(result).toMatchObject({ ok: true, data: { nextCursor: "test_only-cursor" } });
+  });
+
   it.each([0, 201, 1.5, Number.NaN])("refuses limit %s before calling", (limit) => {
-    const fetchMock = stubJson({ events: [] });
+    const fetchMock = stubJson({ nextCursor: null, events: [] });
 
     expect(() => listEvents({ limit })).toThrow(RangeError);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -163,6 +173,7 @@ describe("listEvents", () => {
 
   it("keeps null values as null and drops fields the contract does not declare", async () => {
     stubJson({
+      nextCursor: null,
       events: [summary({ endpointName: null, contentType: null, latestRun: null, extra: "x" })],
       cursor: "later",
     });
@@ -170,6 +181,7 @@ describe("listEvents", () => {
     const result = await listEvents();
 
     const expected: EventList = {
+      nextCursor: null,
       events: [
         {
           eventId: EVENT_ID,
@@ -193,11 +205,14 @@ describe("listEvents", () => {
       attemptCount: 0,
       lastAttempt: null,
     };
-    stubJson({ events: [summary({ latestRun: cancelled })] });
+    stubJson({ nextCursor: null, events: [summary({ latestRun: cancelled })] });
 
     const result = await listEvents();
 
-    expect(result).toEqual({ ok: true, data: { events: [summary({ latestRun: cancelled })] } });
+    expect(result).toEqual({
+      ok: true,
+      data: { nextCursor: null, events: [summary({ latestRun: cancelled })] },
+    });
   });
 
   it.each([
@@ -205,12 +220,13 @@ describe("listEvents", () => {
     ["a missing events array", {}, "$.events is not an array"],
     [
       "a missing required nullable field",
-      { events: [summary({ endpointName: undefined })] },
+      { nextCursor: null, events: [summary({ endpointName: undefined })] },
       "$.events[0].endpointName is not a string",
     ],
     [
       "an unknown run status",
       {
+        nextCursor: null,
         events: [summary({ latestRun: { ...(summary().latestRun as object), status: "PAUSED" } })],
       },
       "$.events[0].latestRun.status is not one of",
@@ -218,6 +234,7 @@ describe("listEvents", () => {
     [
       "an unknown cancel reason",
       {
+        nextCursor: null,
         events: [
           summary({ latestRun: { ...(summary().latestRun as object), cancelReason: "PAUSED" } }),
         ],
@@ -227,6 +244,7 @@ describe("listEvents", () => {
     [
       "a run without its cancel reason field",
       {
+        nextCursor: null,
         events: [
           summary({ latestRun: { ...(summary().latestRun as object), cancelReason: undefined } }),
         ],
@@ -235,22 +253,23 @@ describe("listEvents", () => {
     ],
     [
       "an event ID that is not a UUID",
-      { events: [summary({ eventId: "123" })] },
+      { nextCursor: null, events: [summary({ eventId: "123" })] },
       "$.events[0].eventId is not a UUID",
     ],
     [
       "a negative body size",
-      { events: [summary({ bodySize: -1 })] },
+      { nextCursor: null, events: [summary({ bodySize: -1 })] },
       "$.events[0].bodySize is not a whole number",
     ],
     [
       "a time without a zone",
-      { events: [summary({ receivedAt: "2026-11-30T07:32:07" })] },
+      { nextCursor: null, events: [summary({ receivedAt: "2026-11-30T07:32:07" })] },
       "$.events[0].receivedAt is not an ISO-8601 UTC timestamp",
     ],
     [
       "a status code out of range",
       {
+        nextCursor: null,
         events: [
           summary({
             latestRun: {
@@ -282,6 +301,7 @@ describe("listEvents", () => {
 
   it("never puts the offending value in the error message", async () => {
     stubJson({
+      nextCursor: null,
       events: [summary({ contentType: ["test-only-marker <script>alert(1)</script>"] })],
     });
 

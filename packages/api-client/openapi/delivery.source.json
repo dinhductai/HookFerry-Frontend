@@ -2,6 +2,6 @@
   "service": "delivery-service",
   "document": "GET /v3/api-docs",
   "backendRepository": "https://github.com/dinhductai/HookFerry-Backend",
-  "backendCommit": "fbb7b72007cbc749c038125efff041d69dcb7165",
-  "retrievedOn": "2026-12-16"
+  "backendCommit": "d0ddaae9c30e8386daeab730dd6afa8ddecf1bc0",
+  "retrievedOn": "2026-12-22"
 }

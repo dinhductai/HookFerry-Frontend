@@ -207,17 +207,25 @@
         "type": "object"
       },
       "EventList": {
-        "description": "The newest events, newest first, the event ID breaking a tie; empty when none is stored",
+        "description": "One page of events, newest first, the event ID breaking a tie; empty when none is stored",
         "properties": {
           "events": {
             "items": {
               "$ref": "#/components/schemas/EventSummary"
             },
             "type": "array"
+          },
+          "nextCursor": {
+            "description": "Send it as before to get the next, older page; null when there is none",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
-          "events"
+          "events",
+          "nextCursor"
         ],
         "type": "object"
       },
@@ -302,6 +310,14 @@
             "format": "int32",
             "type": "integer"
           },
+          "durationMillis": {
+            "description": "null while the attempt is in flight, or if it was interrupted",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "finishedAt": {
             "description": "null while the attempt is in flight",
             "format": "date-time",
@@ -341,6 +357,7 @@
         },
         "required": [
           "attemptNumber",
+          "durationMillis",
           "finishedAt",
           "outcome",
           "startedAt",
@@ -588,7 +605,7 @@
   "paths": {
     "/api/delivery/events": {
       "get": {
-        "description": "Newest first by received time, the event ID breaking a tie, each with its latest run and that run's latest attempt. No headers, query strings or bodies.",
+        "description": "Newest first by received time, the event ID breaking a tie, each with its latest run and that run's latest attempt. No headers, query strings or bodies. Older pages follow nextCursor.",
         "operationId": "latest",
         "parameters": [
           {
@@ -603,6 +620,18 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "The nextCursor of the page before this one; absent for the newest events",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -614,7 +643,7 @@
                 }
               }
             },
-            "description": "The newest events; an empty list when none is stored"
+            "description": "One page of events; an empty list when none is stored"
           },
           "400": {
             "content": {
@@ -624,7 +653,7 @@
                 }
               }
             },
-            "description": "invalid-limit: limit is not a whole number from 1 to 200 without leading zeros, or was sent empty or more than once"
+            "description": "invalid-limit: limit is not a whole number from 1 to 200 without leading zeros, or was sent empty or more than once; invalid-cursor: before is not a nextCursor this API returned"
           },
           "500": {
             "content": {
@@ -647,7 +676,7 @@
             "description": "storage-unavailable: Delivery's database is unavailable"
           }
         },
-        "summary": "List the newest events",
+        "summary": "List events, newest first",
         "tags": [
           "Events"
         ]

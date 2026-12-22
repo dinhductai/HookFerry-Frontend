@@ -3,7 +3,7 @@ import { CopyButton, Icon, StatusBadge, cn, statusToneClasses } from "@hookferry
 import type { ReactNode } from "react";
 import { formatDuration, formatPreciseTime, shortId } from "./format";
 import { BytesView, Chip, HeaderTable } from "./parts";
-import { attemptLook, CANCEL_REASON_LABELS, runLook } from "./status";
+import { attemptLook, CANCEL_REASON_LABELS, isRetrying, runLook } from "./status";
 
 /**
  * Every run in the backend's order (newest first), each with its attempts in order. With `revealed` (M1-7), response
@@ -48,7 +48,7 @@ function Time({ instant }: { instant: string }) {
 }
 
 function RunSection({ run, revealed }: { run: RunDetail; revealed: RevealedEvent | undefined }) {
-  const look = runLook(run.status);
+  const look = runLook(run);
   const headingId = `run-${run.runId}`;
   return (
     <section aria-labelledby={headingId} className="rounded-lg border bg-card">
@@ -68,12 +68,16 @@ function RunSection({ run, revealed }: { run: RunDetail; revealed: RevealedEvent
             Created <Time instant={run.createdAt} />
           </span>
           <span>
-            {run.finishedAt === null ? (
-              "Not finished"
-            ) : (
+            {run.finishedAt !== null ? (
               <>
                 Finished <Time instant={run.finishedAt} />
               </>
+            ) : isRetrying(run) && run.nextAttemptAt !== null ? (
+              <>
+                Next attempt <Time instant={run.nextAttemptAt} />
+              </>
+            ) : (
+              "Not finished"
             )}
           </span>
           <span>
@@ -83,7 +87,10 @@ function RunSection({ run, revealed }: { run: RunDetail; revealed: RevealedEvent
       </div>
       {run.cancelReason !== null && (
         <p className="border-b px-4 py-3 text-sm">
-          Cancelled before it was sent: {CANCEL_REASON_LABELS[run.cancelReason]}.
+          {run.attempts.length === 0
+            ? "Cancelled before it was sent"
+            : "Cancelled before its next attempt"}
+          : {CANCEL_REASON_LABELS[run.cancelReason]}.
         </p>
       )}
       {run.attempts.length === 0 ? (

@@ -522,6 +522,45 @@ describe("Event detail: delivery history", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a run that waits for its next attempt as Retrying, with the time, and keeps refreshing (M2-1)", async () => {
+    const fetchMock = stubApi(() =>
+      json(
+        detail({
+          runs: [
+            run({
+              status: "QUEUED",
+              finishedAt: null,
+              nextAttemptAt: "2026-11-30T07:33:07.360Z",
+              attempts: [attempt({ outcome: "HTTP_ERROR", statusCode: 503 })],
+            }),
+          ],
+        }),
+      ),
+    );
+
+    renderOperationsAt(DETAIL_PATH);
+
+    const history = await screen.findByRole("region", { name: /Delivery history/ });
+    expect(within(history).getByText("Retrying")).toBeInTheDocument();
+    expect(
+      within(history)
+        .getByText(/^Next attempt/)
+        .querySelector("time"),
+    ).toHaveAttribute("datetime", "2026-11-30T07:33:07.360Z");
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("says a run cancelled between two attempts was cancelled before its next one (M2-1)", async () => {
+    stubApi(() =>
+      json(detail({ runs: [run({ status: "CANCELLED", cancelReason: "ENDPOINT_DISABLED" })] })),
+    );
+
+    renderOperationsAt(DETAIL_PATH);
+
+    expect(await screen.findByText(/^Cancelled before its next attempt: /)).toBeInTheDocument();
+  });
+
   it("keeps an empty response body apart from no response", async () => {
     stubApi(() => json(history));
 

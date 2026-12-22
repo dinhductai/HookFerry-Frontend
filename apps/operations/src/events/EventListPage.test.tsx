@@ -30,7 +30,9 @@ describe("Events list: loading, data and empty states", () => {
       () =>
         new Promise((resolve) => {
           release = () => {
-            resolve(json({ events: [summary({ eventId: OTHER_EVENT_ID }), summary()] }));
+            resolve(
+              json({ nextCursor: null, events: [summary({ eventId: OTHER_EVENT_ID }), summary()] }),
+            );
           };
         }),
     );
@@ -62,6 +64,7 @@ describe("Events list: loading, data and empty states", () => {
   it("shows every delivery state as text, and the HTTP status apart from it", async () => {
     stubApi(() =>
       json({
+        nextCursor: null,
         events: [
           summary({ eventId: "00000000-0000-4000-8000-000000000001" }),
           summary({
@@ -83,7 +86,12 @@ describe("Events list: loading, data and empty states", () => {
               status: "IN_PROGRESS",
               cancelReason: null,
               attemptCount: 1,
-              lastAttempt: lastAttempt({ outcome: null, statusCode: null, finishedAt: null }),
+              lastAttempt: lastAttempt({
+                outcome: null,
+                statusCode: null,
+                finishedAt: null,
+                durationMillis: null,
+              }),
             },
           }),
           summary({
@@ -138,14 +146,14 @@ describe("Events list: loading, data and empty states", () => {
         .getAllByRole("cell")
         .map((cell) => cell.textContent),
     );
-    expect(cells.map((row) => [row[0], row[6], row[7]])).toEqual([
-      ["Succeeded", "1", "200"],
-      ["Failed", "1", "500"],
-      ["In progress", "1", "In flight"],
-      ["Queued", "0", "—No attempt yet"],
-      ["Failed", "1", "Timed out"],
-      ["Cancelled", "0", "—No attempt yet"],
-      ["No run", "—No run", "—No attempt yet"],
+    expect(cells.map((row) => [row[0], row[6], row[7], row[8]])).toEqual([
+      ["Succeeded", "1", "200", "212 ms"],
+      ["Failed", "1", "500", "212 ms"],
+      ["In progress", "1", "In flight", "—Not measured"],
+      ["Queued", "0", "—No attempt yet", "—Not measured"],
+      ["Failed", "1", "Timed out", "212 ms"],
+      ["Cancelled", "0", "—No attempt yet", "—Not measured"],
+      ["No run", "—No run", "—No attempt yet", "—Not measured"],
     ]);
     expect(cells[6]?.[2]).toBe("Name unknown · 7d1e5a20");
     expect(cells[6]?.[4]).toBe("—None");
@@ -154,7 +162,7 @@ describe("Events list: loading, data and empty states", () => {
   });
 
   it("gives each row a link to its event and a button that copies the full ID", async () => {
-    stubApi(() => json({ events: [summary()] }));
+    stubApi(() => json({ nextCursor: null, events: [summary()] }));
 
     renderOperationsAt("/operations");
 
@@ -168,6 +176,7 @@ describe("Events list: loading, data and empty states", () => {
   it("renders untrusted names and types as text", async () => {
     stubApi(() =>
       json({
+        nextCursor: null,
         events: [
           summary({ endpointName: "<img src=x onerror=alert(1)>", contentType: "<b>bold</b>" }),
         ],
@@ -181,8 +190,31 @@ describe("Events list: loading, data and empty states", () => {
     expect(container.querySelector("img, b")).toBeNull();
   });
 
+  it("opens the older page from its cursor, and goes back to the newest", async () => {
+    const older = "test_only-cursor";
+    const fetchMock = stubApi((path) =>
+      path.includes("before=")
+        ? json({ nextCursor: null, events: [summary({ eventId: OTHER_EVENT_ID })] })
+        : json({ nextCursor: older, events: [summary()] }),
+    );
+
+    renderOperationsAt("/operations");
+    fireEvent.click(await screen.findByRole("link", { name: "Older events" }));
+
+    expect(await screen.findByRole("link", { name: OTHER_EVENT_ID })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: EVENT_ID })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Older events" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Events" })).toHaveFocus();
+    expect(requestedPaths(fetchMock)).toContain(`${LIST_PATH}&before=${older}`);
+
+    fireEvent.click(screen.getByRole("link", { name: "Newest events" }));
+
+    expect(await screen.findByRole("link", { name: EVENT_ID })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Newest events" })).toBeNull();
+  });
+
   it("says there are no events yet when the list is empty", async () => {
-    stubApi(() => json({ events: [] }));
+    stubApi(() => json({ nextCursor: null, events: [] }));
 
     renderOperationsAt("/operations");
 
@@ -195,8 +227,8 @@ describe("Events list: polling", () => {
   it("refreshes every 2 seconds, adds new events at the top and announces them once", async () => {
     const fetchMock = stubApi(
       sequence(
-        () => json({ events: [summary()] }),
-        () => json({ events: [summary({ eventId: OTHER_EVENT_ID }), summary()] }),
+        () => json({ nextCursor: null, events: [summary()] }),
+        () => json({ nextCursor: null, events: [summary({ eventId: OTHER_EVENT_ID }), summary()] }),
       ),
     );
     renderOperationsAt("/operations");
@@ -213,7 +245,7 @@ describe("Events list: polling", () => {
   });
 
   it("passes an abort signal with every request", async () => {
-    const fetchMock = stubApi(() => json({ events: [] }));
+    const fetchMock = stubApi(() => json({ nextCursor: null, events: [] }));
 
     renderOperationsAt("/operations");
 
@@ -222,7 +254,7 @@ describe("Events list: polling", () => {
   });
 
   it("stops polling while paused and resumes when asked", async () => {
-    const fetchMock = stubApi(() => json({ events: [summary()] }));
+    const fetchMock = stubApi(() => json({ nextCursor: null, events: [summary()] }));
     renderOperationsAt("/operations");
     await screen.findByRole("link", { name: EVENT_ID });
 
@@ -244,7 +276,7 @@ describe("Events list: polling", () => {
   });
 
   it("refreshes at once when updates resume, not a poll interval later", async () => {
-    const fetchMock = stubApi(() => json({ events: [summary()] }));
+    const fetchMock = stubApi(() => json({ nextCursor: null, events: [summary()] }));
     renderOperationsAt("/operations");
     await screen.findByRole("link", { name: EVENT_ID });
     fireEvent.click(screen.getByRole("button", { name: "Pause updates" }));
@@ -263,7 +295,7 @@ describe("Events list: polling", () => {
   });
 
   it("does not poll while the browser tab is in the background", async () => {
-    const fetchMock = stubApi(() => json({ events: [summary()] }));
+    const fetchMock = stubApi(() => json({ nextCursor: null, events: [summary()] }));
     renderOperationsAt("/operations");
     await screen.findByRole("link", { name: EVENT_ID });
 
@@ -279,7 +311,7 @@ describe("Events list: polling", () => {
   });
 
   it("refreshes at once on Refresh", async () => {
-    const fetchMock = stubApi(() => json({ events: [summary()] }));
+    const fetchMock = stubApi(() => json({ nextCursor: null, events: [summary()] }));
     renderOperationsAt("/operations");
     await screen.findByRole("link", { name: EVENT_ID });
     const before = fetchMock.mock.calls.length;
@@ -294,7 +326,7 @@ describe("Events list: polling", () => {
   it("calls the list out of date while a refresh gets no answer, before anything has failed", async () => {
     stubApi(
       sequence(
-        () => json({ events: [summary()] }),
+        () => json({ nextCursor: null, events: [summary()] }),
         () => new Promise<Response>(() => undefined),
       ),
     );
@@ -313,7 +345,7 @@ describe("Events list: polling", () => {
   });
 
   it("keeps the last list on screen when a refresh fails, and says it is out of date", async () => {
-    stubApi(sequence(() => json({ events: [summary()] }), networkFailure));
+    stubApi(sequence(() => json({ nextCursor: null, events: [summary()] }), networkFailure));
     renderOperationsAt("/operations");
     await screen.findByRole("link", { name: EVENT_ID });
 
@@ -334,7 +366,7 @@ describe("Events list: polling", () => {
 
 describe("Events list: refreshes nobody asked for", () => {
   it.each(browserSignals)("refreshes a live list at once when %s", async (_, signal) => {
-    const fetchMock = stubApi(() => json({ events: [summary()] }));
+    const fetchMock = stubApi(() => json({ nextCursor: null, events: [summary()] }));
     renderOperationsAt("/operations");
     await screen.findByRole("link", { name: EVENT_ID });
     const before = fetchMock.mock.calls.length;
@@ -350,7 +382,7 @@ describe("Events list: refreshes nobody asked for", () => {
   it.each(browserSignals)(
     "does not refresh a paused list when %s, and still resumes at once",
     async (_, signal) => {
-      const fetchMock = stubApi(() => json({ events: [summary()] }));
+      const fetchMock = stubApi(() => json({ nextCursor: null, events: [summary()] }));
       renderOperationsAt("/operations");
       await screen.findByRole("link", { name: EVENT_ID });
       fireEvent.click(screen.getByRole("button", { name: "Pause updates" }));
@@ -407,7 +439,10 @@ describe("Events list: refused after loading", () => {
       const fetchMock = stubApi(
         sequence(
           () =>
-            json({ events: [summary({ endpointName: MARKER, contentType: `${MARKER}/type` })] }),
+            json({
+              nextCursor: null,
+              events: [summary({ endpointName: MARKER, contentType: `${MARKER}/type` })],
+            }),
           () => problem(status, "denied", "Denied"),
         ),
       );
@@ -440,7 +475,7 @@ describe("Events list: refused after loading", () => {
   it("keeps the last list on screen when a refresh gets a 5xx", async () => {
     stubApi(
       sequence(
-        () => json({ events: [summary()] }),
+        () => json({ nextCursor: null, events: [summary()] }),
         () => problem(503, "storage-unavailable", "Delivery's database is not reachable."),
       ),
     );
@@ -467,7 +502,7 @@ describe("Events list: errors", () => {
           problem(503, "storage-unavailable", "Delivery's database is not reachable.", "corr-503"),
         () =>
           problem(503, "storage-unavailable", "Delivery's database is not reachable.", "corr-503"),
-        () => json({ events: [summary()] }),
+        () => json({ nextCursor: null, events: [summary()] }),
       ),
     );
     renderOperationsAt("/operations");
@@ -517,7 +552,9 @@ describe("Events list: errors", () => {
   });
 
   it("refuses a response that does not match the contract, without showing it", async () => {
-    stubApi(() => json({ events: [{ eventId: "not-a-uuid", secret: "test-only-marker" }] }));
+    stubApi(() =>
+      json({ nextCursor: null, events: [{ eventId: "not-a-uuid", secret: "test-only-marker" }] }),
+    );
 
     renderOperationsAt("/operations");
 

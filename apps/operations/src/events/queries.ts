@@ -25,7 +25,8 @@ const DETAIL_CACHE_MILLIS = 30_000;
 
 export const eventQueryKeys = {
   all: ["delivery", "events"] as const,
-  list: (limit: number) => ["delivery", "events", "list", { limit }] as const,
+  list: (limit: number, before?: string) =>
+    ["delivery", "events", "list", { limit, before }] as const,
   detail: (eventId: string) => ["delivery", "events", "detail", eventId.toLowerCase()] as const,
 };
 
@@ -56,18 +57,26 @@ function automaticRefreshes<T>(live: (state: QueryState<T>) => boolean) {
 }
 
 /**
- * The newest events, refreshed every 2 seconds, and at once when the tab regains focus or the network comes back,
+ * One page of events, the newest or those before a cursor, refreshed every 2 seconds, and at once when the tab regains focus or the network comes back,
  * unless paused or after a failure that a retry cannot fix, such as 401 or 403; Refresh still works. Polling also
  * stops while the tab is hidden (TanStack Query's default). One request at a time: a poll never starts while another
  * is in flight, and the request is aborted when the screen closes.
  */
-export function useEventList({ paused }: { paused: boolean }) {
+export function useEventList({ paused, before }: { paused: boolean; before?: string | undefined }) {
   const queryClient = useQueryClient();
   return useQuery({
-    queryKey: eventQueryKeys.list(DEFAULT_EVENT_LIMIT),
+    queryKey: eventQueryKeys.list(DEFAULT_EVENT_LIMIT, before),
     queryFn: async ({ signal }) => {
       const kept = refusalCheck(queryClient);
-      return kept(unwrap(await listEvents({ limit: DEFAULT_EVENT_LIMIT, signal })));
+      return kept(
+        unwrap(
+          await listEvents({
+            limit: DEFAULT_EVENT_LIMIT,
+            signal,
+            ...(before === undefined ? {} : { before }),
+          }),
+        ),
+      );
     },
     ...automaticRefreshes((state) => !paused && !isPermanentFailure(state.error)),
   });

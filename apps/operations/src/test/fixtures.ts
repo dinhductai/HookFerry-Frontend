@@ -21,6 +21,7 @@ export function lastAttempt(overrides: Partial<LastAttempt> = {}): LastAttempt {
     finishedAt: "2026-11-30T07:32:07.352Z",
     outcome: "SUCCEEDED",
     statusCode: 200,
+    durationMillis: 212,
     ...overrides,
   };
 }

@@ -13,6 +13,8 @@ type CodeBlockProps = {
   label: string;
   /** Facts shown in the bar before the tools, such as the encoding and the size. */
   meta?: ReactNode;
+  /** More tools, before "Wrap lines" and Copy. */
+  actions?: ReactNode;
   /** Characters shown until "Show all"; longer text says so, and Copy always copies all of it. */
   previewLength?: number;
 };
@@ -28,6 +30,7 @@ export const CodeBlock = memo(function CodeBlock({
   text,
   label,
   meta,
+  actions,
   previewLength = PREVIEW_LENGTH,
 }: CodeBlockProps) {
   const [wrap, setWrap] = useState(true);
@@ -40,6 +43,7 @@ export const CodeBlock = memo(function CodeBlock({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-subtle py-1 pr-1 pl-3 text-xs text-muted-foreground">
         {meta}
         <span className="ml-auto flex items-center gap-1">
+          {actions}
           <Button
             type="button"
             variant="ghost"

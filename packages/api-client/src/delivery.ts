@@ -88,6 +88,7 @@ const lastAttempt: Validator<LastAttempt> = object<LastAttempt>({
   finishedAt: nullable(timestamp),
   outcome: attemptOutcome,
   statusCode: nullable(httpStatus),
+  durationMillis: nullable(count),
 });
 
 const latestRun: Validator<LatestRun> = object<LatestRun>({
@@ -111,6 +112,7 @@ const eventSummary: Validator<EventSummary> = object<EventSummary>({
 
 export const eventList: Validator<EventList> = object<EventList>({
   events: arrayOf(eventSummary),
+  nextCursor: nullable(string),
 });
 
 const attemptDetail: Validator<AttemptDetail> = object<AttemptDetail>({
@@ -169,15 +171,20 @@ export function isEventId(value: string): boolean {
   return UUID_PATTERN.test(value);
 }
 
-/** `GET /api/delivery/events?limit=…`: the newest events first, at most `limit` (1 to 200, default 50). */
+/**
+ * `GET /api/delivery/events?limit=…&before=…`: at most `limit` events (1 to 200, default 50), newest first. `before` is
+ * the `nextCursor` of the page before this one; without it, the newest events.
+ */
 export function listEvents(
-  options: { limit?: number; signal?: AbortSignal } = {},
+  options: { limit?: number; before?: string; signal?: AbortSignal } = {},
 ): Promise<ApiResult<EventList>> {
   const limit = options.limit ?? DEFAULT_EVENT_LIMIT;
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_EVENT_LIMIT) {
     throw new RangeError(`limit must be a whole number from 1 to ${String(MAX_EVENT_LIMIT)}`);
   }
-  return getJson(`/api/delivery/events?limit=${String(limit)}`, {
+  const before =
+    options.before === undefined ? "" : `&before=${encodeURIComponent(options.before)}`;
+  return getJson(`/api/delivery/events?limit=${String(limit)}${before}`, {
     validate: eventList,
     ...(options.signal ? { signal: options.signal } : {}),
   });

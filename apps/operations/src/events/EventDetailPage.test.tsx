@@ -161,6 +161,51 @@ describe("Event detail: bodies", () => {
     expect(container.querySelector("img, object, embed")).toBeNull();
   });
 
+  it("shows a JSON body indented on request, and raw again", async () => {
+    stubApi(() =>
+      json(detail({ body: { encoding: "utf-8", data: '{"id":12345678901234567890}', size: 27 } })),
+    );
+
+    renderOperationsAt(DETAIL_PATH);
+    fireEvent.click(await screen.findByRole("button", { name: "Formatted" }));
+
+    expect(section("request body").textContent).toBe('{\n  "id": 12345678901234567890\n}');
+    expect(screen.getByText("indented for reading · not masked")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Formatted" }));
+
+    expect(section("request body").textContent).toBe('{"id":12345678901234567890}');
+  });
+
+  it.each([
+    [{ encoding: "base64", data: "AP+A", size: 3 }, "bin", [0, 255, 128]],
+    [{ encoding: "utf-8", data: "é{", size: 3 }, "txt", [0xc3, 0xa9, 0x7b]],
+  ] as const)("downloads the stored bytes of %j", async (body, extension, expected) => {
+    let saved: Blob | undefined;
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      saved = blob as Blob;
+      return "blob:test-only";
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+    let fileName = "";
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      fileName = this.download;
+    });
+    stubApi(() => json(detail({ body })));
+
+    renderOperationsAt(DETAIL_PATH);
+    fireEvent.click(await screen.findByRole("button", { name: "Download" }));
+
+    expect(fileName).toBe(`webhook-${EVENT_ID}.${extension}`);
+    expect(saved?.type).toBe("application/octet-stream");
+    expect([...new Uint8Array((await saved?.arrayBuffer()) ?? new ArrayBuffer(0))]).toEqual(
+      expected,
+    );
+    vi.restoreAllMocks();
+  });
+
   it("says when a body is empty", async () => {
     stubApi(() => json(detail({ body: { encoding: "utf-8", data: "", size: 0 } })));
 
@@ -615,7 +660,7 @@ describe("Event detail: polling", () => {
   it("aborts an unfinished request when the user leaves the event", async () => {
     const fetchMock = stubApi((path) =>
       path.includes("?limit=")
-        ? json({ events: [summary()] })
+        ? json({ nextCursor: null, events: [summary()] })
         : new Promise<Response>(() => undefined),
     );
     renderOperationsAt(DETAIL_PATH);
@@ -772,7 +817,7 @@ describe("Event detail: refused after loading", () => {
         if (answer === "refuse") return problem(status, "denied", "Denied");
         if (answer === "hang") return new Promise<Response>(() => undefined);
         return path.includes("?limit=")
-          ? json({ events: [summary({ endpointName: `${MARKER}-list` })] })
+          ? json({ nextCursor: null, events: [summary({ endpointName: `${MARKER}-list` })] })
           : json(sensitive());
       });
       const onUnauthorized = renderWithLinks();
@@ -890,7 +935,9 @@ describe("Event detail: errors and navigation", () => {
   });
 
   it("moves focus to the event's heading when opened from the list", async () => {
-    stubApi((path) => (path.includes("?limit=") ? json({ events: [summary()] }) : json(detail())));
+    stubApi((path) =>
+      path.includes("?limit=") ? json({ nextCursor: null, events: [summary()] }) : json(detail()),
+    );
     renderOperationsAt("/operations");
 
     fireEvent.click(await screen.findByRole("link", { name: EVENT_ID }));

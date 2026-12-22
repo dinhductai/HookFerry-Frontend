@@ -14,7 +14,7 @@ import {
 } from "@hookferry/ui";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { formatBytes, formatListTime, shortId } from "./format";
+import { formatBytes, formatDuration, formatListTime, shortId } from "./format";
 import { lastResponse, runLook } from "./status";
 
 /*
@@ -30,6 +30,7 @@ const columns = {
   size: "hidden lg:table-cell text-right",
   attempts: "hidden lg:table-cell text-right",
   lastResponse: "hidden md:table-cell",
+  latency: "hidden lg:table-cell text-right",
 } as const;
 
 const headClass = "h-9 bg-subtle px-2 text-xs font-medium text-muted-foreground sm:px-3";
@@ -63,6 +64,9 @@ function EventTableHeader() {
         <TableHead scope="col" className={cn(headClass, columns.lastResponse)}>
           Last response
         </TableHead>
+        <TableHead scope="col" className={cn(headClass, columns.latency)}>
+          Latency
+        </TableHead>
       </TableRow>
     </TableHeader>
   );
@@ -72,7 +76,7 @@ function Frame({ children }: { children: ReactNode }) {
   return <div className="overflow-hidden rounded-lg border bg-card">{children}</div>;
 }
 
-/** The latest events in the backend's order (newest first); each row opens its event. */
+/** One page of events in the backend's order (newest first); each row opens its event. */
 export function EventTable({ events }: { events: readonly EventSummary[] }) {
   return (
     <Frame>
@@ -89,7 +93,7 @@ export function EventTable({ events }: { events: readonly EventSummary[] }) {
         <span>
           {events.length === 1 ? "1 event shown" : `${String(events.length)} events shown`}
         </span>
-        <span>No paging yet: the API returns at most 50 events.</span>
+        <span>Generic webhooks have no event type or delivery ID to show.</span>
       </p>
     </Frame>
   );
@@ -99,6 +103,7 @@ function EventRow({ event }: { event: EventSummary }) {
   const run = event.latestRun;
   const look = runLook(run?.status);
   const response = lastResponse(run?.lastAttempt);
+  const latency = run?.lastAttempt?.durationMillis ?? null;
   return (
     // relative: the event link's ::after covers the row, so the whole row opens the event with one tab stop.
     <TableRow className="relative hover:bg-subtle">
@@ -185,6 +190,16 @@ function EventRow({ event }: { event: EventSummary }) {
           response.text
         )}
       </TableCell>
+      <TableCell className={cn(cellClass, columns.latency, "tabular-nums")}>
+        {latency === null ? (
+          <>
+            <span aria-hidden="true">—</span>
+            <span className="sr-only">Not measured</span>
+          </>
+        ) : (
+          formatDuration(latency)
+        )}
+      </TableCell>
     </TableRow>
   );
 }
@@ -223,6 +238,9 @@ export function EventTableSkeleton() {
                 <Skeleton className="h-2.5 w-4" />
               </TableCell>
               <TableCell className={cn(cellClass, columns.lastResponse)}>
+                <Skeleton className="h-2.5 w-10" />
+              </TableCell>
+              <TableCell className={cn(cellClass, columns.latency)}>
                 <Skeleton className="h-2.5 w-10" />
               </TableCell>
             </TableRow>

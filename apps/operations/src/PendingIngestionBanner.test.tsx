@@ -20,7 +20,7 @@ function waitingSince(millisAgo: number, pendingCount = 3) {
     json({ pendingCount, oldestPendingSince: new Date(Date.now() - millisAgo).toISOString() });
 }
 
-const noEvents = () => json({ events: [] });
+const noEvents = () => json({ nextCursor: null, events: [] });
 
 describe("Pending-ingestion banner", () => {
   it("shows how many webhooks wait and how long the oldest has waited, then clears", async () => {

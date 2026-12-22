@@ -8,7 +8,7 @@ import { attemptLook, latestRunOf, runLook } from "./status";
 export function EventOverview({ event }: { event: EventDetail }) {
   const latest = latestRunOf(event);
   const lastAttempt = latest?.attempts.at(-1);
-  const look = runLook(latest?.status);
+  const look = runLook(latest);
   const attemptTotal = event.runs.reduce((total, run) => total + run.attemptCount, 0);
   return (
     <section aria-labelledby="overview-heading" className="rounded-lg border bg-card">

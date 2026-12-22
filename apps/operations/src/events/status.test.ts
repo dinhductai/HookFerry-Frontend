@@ -21,14 +21,22 @@ describe("run statuses", () => {
     ["FAILED", "Failed", "danger"],
     ["CANCELLED", "Cancelled", "neutral"],
   ] as const)("shows %s as %s with the %s tone", (status, label, tone) => {
-    expect(runLook(status)).toMatchObject({ label, tone });
+    expect(runLook({ status, attemptCount: 0 })).toMatchObject({ label, tone });
   });
 
   it("shows an event without a run as No run, inferring nothing", () => {
     expect(runLook(undefined)).toMatchObject({ label: "No run", tone: "neutral" });
   });
 
-  it("treats only Succeeded, Failed and Cancelled as finished", () => {
+  it("shows a queued run that was already attempted as Retrying", () => {
+    expect(runLook({ status: "QUEUED", attemptCount: 1 })).toMatchObject({
+      label: "Retrying",
+      tone: "warning",
+    });
+    expect(runLook({ status: "FAILED", attemptCount: 1 })).toMatchObject({ label: "Failed" });
+  });
+
+  it("treats every status but Queued and In progress as finished", () => {
     expect(
       ["QUEUED", "IN_PROGRESS", "SUCCEEDED", "FAILED", "CANCELLED"].map((s) =>
         isRunFinished(s as RunDetail["status"]),
@@ -87,6 +95,7 @@ describe("detail polling", () => {
     status,
     cancelReason: status === "CANCELLED" ? "ENDPOINT_DISABLED" : null,
     attemptCount: 0,
+    nextAttemptAt: null,
     createdAt: "2026-11-30T07:32:07.130Z",
     finishedAt: null,
     attempts: [],

@@ -20,7 +20,7 @@ export const RUN_STATUS_LOOKS: Record<RunStatus, StatusLook> = {
   CANCELLED: { label: "Cancelled", tone: "neutral", icon: "ban" },
 };
 
-/** Why a run was cancelled before it was sent, in words (M1-5). */
+/** Why a run was cancelled, in words (M1-5). */
 export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {
   ENDPOINT_DISABLED: "The endpoint was disabled",
   ENDPOINT_DELETED: "The endpoint was deleted",
@@ -42,8 +42,21 @@ export const ATTEMPT_OUTCOME_LOOKS: Record<AttemptOutcome, StatusLook> = {
 /** An attempt with no outcome yet: it has started and not finished. */
 export const IN_FLIGHT_LOOK: StatusLook = { label: "In flight", tone: "info", icon: "dashed-ring" };
 
-export function runLook(status: RunStatus | undefined): StatusLook {
-  return status === undefined ? NO_RUN_LOOK : RUN_STATUS_LOOKS[status];
+/** A queued run that was already attempted (M2-1): it waits for its next attempt. */
+export const RETRYING_LOOK: StatusLook = { label: "Retrying", tone: "warning", icon: "clock" };
+
+type RunState = { status: RunStatus; attemptCount: number };
+
+/** Whether a run failed at least once and is queued to be sent again. */
+export function isRetrying(run: RunState): boolean {
+  return run.status === "QUEUED" && run.attemptCount > 0;
+}
+
+export function runLook(run: RunState | null | undefined): StatusLook {
+  if (!run) {
+    return NO_RUN_LOOK;
+  }
+  return isRetrying(run) ? RETRYING_LOOK : RUN_STATUS_LOOKS[run.status];
 }
 
 export function attemptLook(outcome: AttemptOutcome | null): StatusLook {
@@ -52,7 +65,7 @@ export function attemptLook(outcome: AttemptOutcome | null): StatusLook {
 
 /** Whether a run has reached its end: Succeeded, Failed or Cancelled. Queued and In progress runs still change. */
 export function isRunFinished(status: RunStatus): boolean {
-  return status === "SUCCEEDED" || status === "FAILED" || status === "CANCELLED";
+  return status !== "QUEUED" && status !== "IN_PROGRESS";
 }
 
 /**

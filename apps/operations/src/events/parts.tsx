@@ -1,5 +1,6 @@
 import type { EncodedBytes, HeaderLine } from "@hookferry/api-client";
 import {
+  Button,
   CodeBlock,
   Table,
   TableBody,
@@ -9,8 +10,10 @@ import {
   TableHeader,
   TableRow,
 } from "@hookferry/ui";
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { downloadBytes } from "./download";
 import { formatByteCount } from "./format";
+import { formatJson } from "./formatJson";
 
 /** A raw value the API returns as is, such as a run kind or a reason code: monospace, small, never translated. */
 export function Chip({ children }: { children: ReactNode }) {
@@ -83,13 +86,22 @@ type BytesViewProps = {
   /** Facts before the encoding, such as "first 16 KiB" for a response excerpt. */
   prefix?: ReactNode;
   contentType?: string | null;
+  /** For a whole body: the name to download it as, without its extension. */
+  fileName?: string;
 };
 
 /**
  * Stored bytes as the API encodes them, always as text: UTF-8 text exactly as received, or the Base64 text itself,
- * labelled with the number of bytes it stands for. Nothing is decoded, rendered or masked.
+ * labelled with the number of bytes it stands for. Nothing is decoded, rendered or masked. With `fileName`, JSON can
+ * also be shown indented, and the stored bytes downloaded.
  */
-export function BytesView({ bytes, label, prefix, contentType }: BytesViewProps) {
+export function BytesView({ bytes, label, prefix, contentType, fileName }: BytesViewProps) {
+  const [formatted, setFormatted] = useState(false);
+  const isText = bytes.encoding === "utf-8";
+  const json = useMemo(
+    () => (fileName !== undefined && isText ? formatJson(bytes.data) : null),
+    [fileName, isText, bytes.data],
+  );
   if (bytes.size === 0) {
     return (
       <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -98,10 +110,10 @@ export function BytesView({ bytes, label, prefix, contentType }: BytesViewProps)
       </p>
     );
   }
-  const isText = bytes.encoding === "utf-8";
+  const showFormatted = formatted && json !== null;
   return (
     <CodeBlock
-      text={bytes.data}
+      text={showFormatted ? json : bytes.data}
       label={label}
       meta={
         <>
@@ -112,8 +124,48 @@ export function BytesView({ bytes, label, prefix, contentType }: BytesViewProps)
             {isText ? "" : " stored"}
           </span>
           {contentType && <span className="font-mono">{contentType}</span>}
-          <span>{isText ? "shown exactly as stored · not masked" : "not decoded or rendered"}</span>
+          <span>
+            {showFormatted
+              ? "indented for reading · not masked"
+              : isText
+                ? "shown exactly as stored · not masked"
+                : "not decoded or rendered"}
+          </span>
         </>
+      }
+      actions={
+        fileName !== undefined && (
+          <>
+            {json !== null && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-pressed={formatted}
+                onClick={() => {
+                  setFormatted(!formatted);
+                }}
+                className="text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
+              >
+                Formatted
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                downloadBytes(
+                  bytes,
+                  `${fileName}.${json !== null ? "json" : isText ? "txt" : "bin"}`,
+                );
+              }}
+              className="text-muted-foreground"
+            >
+              Download
+            </Button>
+          </>
+        )
       }
     />
   );

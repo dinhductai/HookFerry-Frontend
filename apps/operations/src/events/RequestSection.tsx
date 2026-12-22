@@ -91,7 +91,12 @@ export function RequestSection({ event, reveal, onReveal, onHide }: RequestSecti
       </div>
 
       <SubHeading>Body</SubHeading>
-      <BytesView bytes={event.body} label="request body" contentType={event.contentType} />
+      <BytesView
+        bytes={event.body}
+        label="request body"
+        contentType={event.contentType}
+        fileName={`webhook-${event.eventId}`}
+      />
     </section>
   );
 }

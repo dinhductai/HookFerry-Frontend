@@ -6,8 +6,20 @@
           "destinationUrl": {
             "type": "string"
           },
+          "maxAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxConcurrentAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
           "name": {
             "type": "string"
+          },
+          "timeoutSeconds": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -17,8 +29,20 @@
           "destinationUrl": {
             "type": "string"
           },
+          "maxAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxConcurrentAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
           "name": {
             "type": "string"
+          },
+          "timeoutSeconds": {
+            "format": "int32",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -52,6 +76,14 @@
           "ingestToken": {
             "type": "string"
           },
+          "maxAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxConcurrentAttempts": {
+            "format": "int32",
+            "type": "integer"
+          },
           "name": {
             "type": "string"
           },
@@ -73,6 +105,10 @@
             ],
             "type": "string"
           },
+          "timeoutSeconds": {
+            "format": "int32",
+            "type": "integer"
+          },
           "version": {
             "format": "int64",
             "type": "integer"
@@ -83,10 +119,13 @@
           "destinationHost",
           "id",
           "ingestToken",
+          "maxAttempts",
+          "maxConcurrentAttempts",
           "name",
           "projectId",
           "sourceType",
           "status",
+          "timeoutSeconds",
           "version"
         ],
         "type": "object"

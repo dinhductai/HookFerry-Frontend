@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { destinationProblem, ingestUrl, isLoopbackDestination, nameProblem } from "./validation";
+import {
+  destinationProblem,
+  ingestUrl,
+  isLoopbackDestination,
+  nameProblem,
+  wholeNumberProblem,
+} from "./validation";
 
 describe("names", () => {
   it.each([
@@ -51,5 +57,14 @@ describe("the ingest URL", () => {
     expect(ingestUrl("q8Zx3VbN-mK_7rT2yW9pLcF4hJ6sD1aE0uG5iO3nB2v", page)).toBe(
       "http://hookferry.localhost:8081/hooks/q8Zx3VbN-mK_7rT2yW9pLcF4hJ6sD1aE0uG5iO3nB2v",
     );
+  });
+});
+
+describe("A delivery setting (M2-2)", () => {
+  it("is a whole number from 1 to its maximum", () => {
+    for (const text of ["1", "20", " 7 "]) expect(wholeNumberProblem(text, 20)).toBeUndefined();
+    for (const text of ["", "0", "21", "-1", "1.5", "1e1", "ten"]) {
+      expect(wholeNumberProblem(text, 20)).toBe("Enter a whole number from 1 to 20.");
+    }
   });
 });

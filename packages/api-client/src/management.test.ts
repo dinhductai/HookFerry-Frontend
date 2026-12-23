@@ -37,6 +37,9 @@ const endpoint = (overrides: Record<string, unknown> = {}): Endpoint => ({
   ingestToken: TOKEN,
   destinationHost: "echo:8080",
   destination: "http://echo:8080/…",
+  maxAttempts: 7,
+  timeoutSeconds: 10,
+  maxConcurrentAttempts: 5,
   version: 3,
   ...overrides,
 });

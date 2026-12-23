@@ -51,6 +51,18 @@ export const NAME_MAX_LENGTH = 100;
 /** A destination URL's longest length. */
 export const DESTINATION_MAX_LENGTH = 2048;
 
+/** An endpoint's delivery settings (M2-2). */
+export type DeliverySettings = Pick<
+  Endpoint,
+  "maxAttempts" | "timeoutSeconds" | "maxConcurrentAttempts"
+>;
+/** The largest value of each delivery setting, as Management checks them. The smallest is 1. */
+export const DELIVERY_MAXIMA: Record<keyof DeliverySettings, number> = {
+  maxAttempts: 20,
+  timeoutSeconds: 30,
+  maxConcurrentAttempts: 16,
+};
+
 const version = integer(1);
 
 /**
@@ -91,6 +103,9 @@ const endpoint: Validator<Endpoint> = object<Endpoint>({
   ingestToken,
   destinationHost: string,
   destination: string,
+  maxAttempts: integer(1),
+  timeoutSeconds: integer(1),
+  maxConcurrentAttempts: integer(1),
   version,
 });
 
@@ -202,7 +217,7 @@ export function createEndpoint(
 /** `PATCH /api/management/endpoints/{endpointId}`: a field left out is kept. */
 export function editEndpoint(
   read: Endpoint,
-  fields: { name?: string; destinationUrl?: string },
+  fields: { name?: string; destinationUrl?: string } & Partial<DeliverySettings>,
 ): Promise<ApiResult<Endpoint>> {
   return patchJson(`${ENDPOINTS}/${checkedId(read.id, "endpointId")}`, {
     body: fields,

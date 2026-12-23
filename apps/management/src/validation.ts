@@ -41,6 +41,12 @@ export function destinationProblem(destination: string): string | undefined {
   return undefined;
 }
 
+/** Why a delivery setting is refused, or undefined: a whole number from 1 to its maximum. */
+export function wholeNumberProblem(text: string, max: number): string | undefined {
+  const value = /^\d+$/.test(text.trim()) ? Number(text) : 0;
+  return value >= 1 && value <= max ? undefined : `Enter a whole number from 1 to ${String(max)}.`;
+}
+
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /**

@@ -104,10 +104,13 @@ describe("types generated from Management's OpenAPI document", () => {
       destinationHost: string;
       id: string;
       ingestToken: string;
+      maxAttempts: number;
+      maxConcurrentAttempts: number;
       name: string;
       projectId: string;
       sourceType: "GENERIC";
       status: EndpointStatus;
+      timeoutSeconds: number;
       version: number;
     }>();
     expectTypeOf<EndpointStatus>().toEqualTypeOf<"ACTIVE" | "DISABLED" | "DELETED">();

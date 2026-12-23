@@ -89,6 +89,39 @@ describe("An endpoint", () => {
     expect(sent.find((request) => request.method === "PATCH")?.body).toBe('{"name":"Payments"}');
   });
 
+  it("shows the delivery settings and sends the one that changed as a number (M2-2)", async () => {
+    const { sent } = stubRequests(({ method }) =>
+      method === "PATCH" ? json(endpoint({ maxAttempts: 3, version: 4 })) : json(endpoint()),
+    );
+    renderManagementAt(ENDPOINT_PATH);
+
+    const attempts = await screen.findByRole("textbox", { name: "Attempts" });
+    expect(attempts).toHaveValue("7");
+    expect(screen.getByRole("textbox", { name: "Timeout in seconds" })).toHaveValue("10");
+    expect(screen.getByRole("textbox", { name: "Requests at once" })).toHaveValue("5");
+    fireEvent.change(attempts, { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Saved.")).toBeInTheDocument();
+    });
+    expect(sent.find((request) => request.method === "PATCH")?.body).toBe('{"maxAttempts":3}');
+    expect(screen.getByRole("textbox", { name: "Attempts" })).toHaveValue("3");
+  });
+
+  it("refuses a delivery setting out of range without asking the API", async () => {
+    const { sent } = stubRequests(() => json(endpoint()));
+    renderManagementAt(ENDPOINT_PATH);
+    const atOnce = await screen.findByRole("textbox", { name: "Requests at once" });
+
+    fireEvent.change(atOnce, { target: { value: "17" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.getByText("Enter a whole number from 1 to 16.")).toBeInTheDocument();
+    expect(atOnce).toHaveAttribute("aria-invalid", "true");
+    expect(sent.filter((request) => request.method === "PATCH")).toHaveLength(0);
+  });
+
   it("after a 412, says why and shows the version the server has now", async () => {
     let gets = 0;
     stubRequests(({ method }) => {

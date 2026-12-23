@@ -1,4 +1,9 @@
-import { isResourceId, type Endpoint } from "@hookferry/api-client";
+import {
+  DELIVERY_MAXIMA,
+  isResourceId,
+  type DeliverySettings,
+  type Endpoint,
+} from "@hookferry/api-client";
 import { Button, CopyButton } from "@hookferry/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type SubmitEvent } from "react";
@@ -14,7 +19,13 @@ import {
   useEditEndpoint,
   useEndpoint,
 } from "../queries";
-import { destinationProblem, formText, ingestUrl, nameProblem } from "../validation";
+import {
+  destinationProblem,
+  formText,
+  ingestUrl,
+  nameProblem,
+  wholeNumberProblem,
+} from "../validation";
 
 /** One endpoint: its ingest URL, its settings, and the changes it allows. */
 export function EndpointPage() {
@@ -111,10 +122,29 @@ function IngestUrl({ endpoint }: { endpoint: Endpoint }) {
   );
 }
 
-type Problems = { name?: string; destinationUrl?: string };
+type Problems = Partial<Record<"name" | "destinationUrl" | keyof DeliverySettings, string>>;
+
+/** The delivery settings (M2-2), in the order the form shows them. */
+const DELIVERY_FIELDS: { name: keyof DeliverySettings; label: string; hint: string }[] = [
+  {
+    name: "maxAttempts",
+    label: "Attempts",
+    hint: "How often a webhook is sent at most, the first time included. No attempt starts more than 72 hours after the first. 1 to 20.",
+  },
+  {
+    name: "timeoutSeconds",
+    label: "Timeout in seconds",
+    hint: "How long one attempt waits for the destination's answer. 1 to 30.",
+  },
+  {
+    name: "maxConcurrentAttempts",
+    label: "Requests at once",
+    hint: "How many webhooks are sent to the destination at the same moment at most. 1 to 16.",
+  },
+];
 
 /**
- * Name and destination. Only the fields that changed are sent, at the version this page read. The saved destination is
+ * Name, destination and delivery settings. Only the fields that changed are sent, at the version this page read. The saved destination is
  * write-only (M1-7): the page shows its display form, `https://host/…`, and a new one replaces it whole.
  */
 function SettingsForm({
@@ -136,11 +166,18 @@ function SettingsForm({
       name: nameProblem(name),
       destinationUrl: destinationUrl === "" ? undefined : destinationProblem(destinationUrl),
     };
+    const delivery: Partial<DeliverySettings> = {};
+    for (const { name: setting } of DELIVERY_FIELDS) {
+      const text = formText(event.currentTarget, setting);
+      refused[setting] = wholeNumberProblem(text, DELIVERY_MAXIMA[setting]);
+      if (Number(text) !== endpoint[setting]) delivery[setting] = Number(text);
+    }
     setProblems(refused);
-    if (refused.name || refused.destinationUrl) return;
+    if (Object.values(refused).some(Boolean)) return;
     const fields = {
       ...(name !== endpoint.name ? { name } : {}),
       ...(destinationUrl !== "" ? { destinationUrl } : {}),
+      ...delivery,
     };
     if (Object.keys(fields).length === 0) return;
     edit.mutate(
@@ -182,6 +219,17 @@ function SettingsForm({
           onChange={setDestination}
         />
         <LoopbackHint destination={destination} />
+        {DELIVERY_FIELDS.map(({ name, label, hint }) => (
+          <Field
+            key={name}
+            label={label}
+            name={name}
+            inputMode="numeric"
+            defaultValue={String(endpoint[name])}
+            problem={problems[name]}
+            hint={hint}
+          />
+        ))}
         {edit.isError && (
           <ProblemAlert view={describeError(edit.error, "Couldn't save the endpoint", "change")} />
         )}

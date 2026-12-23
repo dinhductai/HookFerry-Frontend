@@ -43,6 +43,7 @@ export function Field({
   problem,
   hint,
   type = "text",
+  inputMode,
   onChange,
 }: {
   label: string;
@@ -51,6 +52,7 @@ export function Field({
   problem?: string;
   hint?: ReactNode;
   type?: "text" | "url";
+  inputMode?: "numeric";
   onChange?: (value: string) => void;
 }) {
   const id = useId();
@@ -68,6 +70,7 @@ export function Field({
         id={id}
         name={name}
         type={type}
+        inputMode={inputMode}
         defaultValue={defaultValue}
         autoComplete="off"
         spellCheck={false}

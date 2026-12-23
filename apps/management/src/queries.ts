@@ -160,7 +160,7 @@ export function useEditEndpoint() {
       fields,
     }: {
       endpoint: Endpoint;
-      fields: { name?: string; destinationUrl?: string };
+      fields: Parameters<typeof editEndpoint>[1];
     }) => unwrap(await editEndpoint(endpoint, fields)),
     onSuccess: (endpoint) => {
       rememberEndpoint(client, endpoint);
